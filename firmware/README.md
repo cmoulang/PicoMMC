@@ -45,7 +45,7 @@ only the processors, and the watchdog would otherwise keep counting while
 the flash is programmed (3 s limit). After a watchdog restart, later
 debugger resets also report one until power-off (see `health.c`).
 
-Or use the VS Code "Flash" task (it doesn't turn the watchdog off), or the "Pico Debug (Cortex-Debug)" launch
+Or use the VS Code "Flash" task (it turns the watchdog off too), or the "Pico Debug (Cortex-Debug)" launch
 configuration to debug.
 
 ## Serial console
