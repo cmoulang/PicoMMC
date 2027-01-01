@@ -6,18 +6,53 @@ the Atom's existing AtoMMC ROM and software work unchanged with files on the
 SD card. The AVR firmware (hoglet67/AtoMMC2 on GitHub) is open source; port
 its command handler rather than rewrite it.
 
+**It must work with the 6502 at 1 MHz, 2 MHz and 4 MHz.** 4 MHz is the
+design case; every timing decision is checked against it.
+
 ## The hard part: read timing
 On an Atom read of #B40x, the Pico has to see /B400 and RNW go active, decode
-A0-A3, and drive D0-D7 before phi2 falls: roughly 200-300 ns at 1 MHz.
-That's too fast for code on the main core, so:
+A0-A3, and drive D0-D7 before phi2 falls, in time to meet the CPU's data
+setup time.
+
+| CPU clock | Cycle | phi2 high | Rough budget, /B400 valid -> data needed |
+|---|---|---|---|
+| 1 MHz | 1000 ns | ~500 ns | ~400 ns |
+| 2 MHz | 500 ns | ~250 ns | ~250 ns |
+| 4 MHz | 250 ns | ~125 ns | **~100-150 ns** |
+
+The budget is an estimate; it loses the Atom's address decode delay, two
+LVC245 delays (~5-7 ns each) and the RP2040's 2-cycle input synchroniser.
+Phase 1 measures it. At 4 MHz it's about 15 RP2040 clocks at 125 MHz, or
+30 at 250 MHz.
+
+Consequences:
+- **Run the RP2040 overclocked** (250 MHz, or more if stable) from the start.
+- **The PL8 `1MHZ` line is the 6502's phi2** (named for the stock 1 MHz
+  Atom; it runs at 2 or 4 MHz with the CPU). Use it as the bus clock:
+  a #B40x cycle is /B400 low while phi2 is high.
+- **Reads:** drive D0-D7 as early as possible in the cycle, as soon as
+  /B400 is low and RNW is high, not waiting for phi2 to rise; the data
+  must be stable before phi2 falls.
+- **Writes:** the 6502 latches nothing; we latch D0-D7 at phi2 falling.
+  Data hold after phi2 falls is short (~10 ns on a 65C02), shorter than
+  the RP2040's input synchroniser delay plus the LVC245 delays. So sample
+  D0-D7 continuously while phi2 is high and keep the last sample taken
+  before phi2 is seen to fall, rather than sampling after the edge.
+- **Release the data lines** as soon as /B400 rises; at 4 MHz the next
+  cycle starts 250 ns later. (U2 stops driving the Atom bus itself when
+  /B400 rises, so this is about the Pico side only.)
+
+Architecture:
 
 - **PIO** watches the bus and drives the data lines (GP2-GP17 can be read in
   one instruction; see `pins.h`).
 - **Core 1** runs a tight loop with no interrupts. It takes the register
   address from the PIO, looks up the value in a 16-byte register table, and
   hands it back.
-- **Fallback if that's too slow:** let DMA do the table lookup with no CPU
-  involved.
+- **If that's too slow at 4 MHz:** let DMA do the table lookup with no CPU
+  involved, or keep the data pins always driven with the value for the
+  register currently addressed, so a read only has to wait for U2 to
+  enable.
 - **Core 0** runs the SD card, FatFs and the AtoMMC commands. It talks to
   core 1 through the register table and a command flag.
 
@@ -42,25 +77,32 @@ That's too fast for code on the main core, so:
   sample) into a DMA buffer, triggered on /B400 going low. Dump the buffer
   over UART and draw it as a timing diagram on the PC. This shows where
   phi2, RNW, address and data change relative to /B400.
-- Proves the pin map and buffer directions, and shows whether the 1MHZ line
-  is phi2 and which edge to sample on. The Pico drives nothing yet, so a
+- Proves the pin map and buffer directions, and shows where in the phi2
+  cycle each signal becomes valid. The Pico drives nothing yet, so a
   mistake can't cause bus contention.
 - Check with `?#B400=n` writes and `?#B400` reads from Atom BASIC.
+- **Capture at 1, 2 and 4 MHz.** Measure, at each speed: /B400 low time,
+  when address and RNW are valid relative to /B400, when write data is
+  valid and for how long, relative to phi2 (the `1MHZ` line).
+  This sets the real read budget and the write sample point.
 
 ### 2. Bus slave
-- PIO latches writes on phi2 falling and, for reads, drives the data lines
-  then releases them as soon as /B400 goes high.
+- PIO latches writes with the last sample before phi2 falls and, for
+  reads, drives the data lines then releases
+  them as soon as /B400 goes high.
 - Core 1 service loop with a 16-byte register table. Prove it with a
   loopback register: write a value, read the same value back.
 - Measure the timing margin without a logic analyser:
   - Add a configurable delay in the PIO read path before driving D0-D7.
     Increase it until loopback reads start failing; the largest delay that
-    still passes is the margin. Aim for at least 100 ns to spare.
+    still passes is the margin. Aim for at least 30 ns to spare **at
+    4 MHz**; run the test at all three speeds.
   - Timestamp /B400 falling and "data driven" inside the firmware and log
     the worst case.
-  - If the margin is tight, move to the DMA lookup or overclock the RP2040
-    (up to ~250 MHz is usually fine).
-- /RST (GP16) resets the register state.
+  - If the margin is tight, move to the DMA lookup or always-driven data,
+    or raise the RP2040 clock further.
+- /RST (GP16) resets the register state, debounced: treat it as asserted
+  only after it has been low for a few microseconds.
 
 ### 3. SD card
 - PIO SPI on CMD/DAT0/DAT3/CLK. 4-bit SDIO isn't needed: SPI is already much
@@ -84,6 +126,17 @@ That's too fast for code on the main core, so:
   and a long soak test that loads and saves many files.
 - Document the build and flashing steps in the README.
 
-## Open questions
-1. Which AtoMMC ROM version is on the Atom? Register layouts differ slightly
-   between versions.
+## Target
+- Atom ROM: **AtoMMC2 V3.02E**. Take the register layout and command set
+  from the matching AtoMMC2 firmware source.
+
+## Phase 0 findings (on the Atom, 2027-01-01)
+- 1MHZ, A0-A3, RNW, /B400 and /RST all reach the Pico correctly.
+- `?#B400=#55` counts as exactly one /B400 access: /B400 is clean.
+- On BREAK the ROM polls #B40x about 45,056 times (one every ~69 us, about
+  3 s), gives up, and returns to the normal prompt. It reads #00, because
+  nothing drives the data lines and U2 passes the pull-downs through.
+  Phase 1 should capture which registers it touches.
+- /RST is noisy: one BREAK gave 25-69 falling edges (likely a slow edge
+  through the LVC245, which has no input hysteresis). Firmware must
+  debounce /RST.

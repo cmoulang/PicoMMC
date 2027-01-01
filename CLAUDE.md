@@ -23,6 +23,10 @@ When pulling nets from `PicoMMC.kicad_pcb`, each pad's `(net ...)` is on
 the line after its `(pad ...)` line.
 
 ## Hardware facts firmware depends on
+- **The 6502 may run at 1, 2 or 4 MHz; all bus timing must work at 4 MHz**
+  (~100-150 ns from /B400 valid to read data needed).
+- The PL8 `1MHZ` line (GP6) **is the 6502's phi2**, whatever the CPU speed;
+  the name comes from the stock 1 MHz Atom. Writes latch at phi2 falling.
 - The Atom bus is on **GP2-GP17**, one contiguous block: A0-A3, 1MHZ, RNW,
   D0-D7, /RST, /B400. One PIO `in pins, 16` or one `gpio_get_all()` reads
   all of it.

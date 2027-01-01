@@ -21,7 +21,8 @@
 #define PIN_A1          3   // Pico pin 5  -> PL8-12
 #define PIN_A2          4   // Pico pin 6  -> PL8-16
 #define PIN_A3          5   // Pico pin 7  -> PL8-15
-#define PIN_1MHZ        6   // Pico pin 9  -> PL8-17
+#define PIN_1MHZ        6   // Pico pin 9  -> PL8-17: the 6502's phi2
+                            // (1, 2 or 4 MHz; the name is from the stock Atom)
 #define PIN_RNW         7   // Pico pin 10 -> PL8-18 (high = Atom read)
 #define PIN_D0          8   // Pico pin 11 -> PL8-8
 #define PIN_D1          9   // Pico pin 12 -> PL8-5
@@ -36,6 +37,8 @@
 
 // Atom IRQ: GP26 drives the 2N7000 gate; set it HIGH to pull /IRQ low.
 #define PIN_IRQ         26  // Pico pin 31 -> Q1 -> PL8-19
+
+#define PIN_PHI2        PIN_1MHZ
 
 // Groups (base pin + count), handy for PIO in/out pins
 #define PIN_ADDR_BASE   PIN_A0
@@ -53,6 +56,7 @@
 #define BUS_MASK        (0xFFFFu << PIN_BUS_BASE)
 
 #define BIT_1MHZ        (1u << PIN_1MHZ)
+#define BIT_PHI2        BIT_1MHZ
 #define BIT_RNW         (1u << PIN_RNW)
 #define BIT_NRST        (1u << PIN_NRST)
 #define BIT_NB400       (1u << PIN_NB400)
