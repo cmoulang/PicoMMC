@@ -101,6 +101,13 @@ the port):
     python3 tools/sdfile.py /dev/ttyACM0 rm /OLD /OLD2  # delete, no undo
     python3 tools/atmbasic.py prog.txt PROG      # BASIC listing -> Atom file
 
+**Soak test:** `tools/mksoak.py OUTDIR` makes `SOAKRUN`, `SOAK.DSK` and
+`BOOTDRV.CFG`; copy them to the card's root with `sdfile.py put`. On the
+Atom (SDDOS ROM fitted), BREAK, then `*EXEC SOAKRUN`: it starts SDDOS,
+sets 4 MHz, types in the soak program and runs it, printing
+`PASS n ERRORS e` every ~25 s. It replaces `BOOTDRV.CFG` (drive 0 =
+`SOAK.DSK`); `*DOUT 0` clears that. Details in the script's header.
+
 `*CFG` settings are saved in a littlefs filesystem in the top 64 KB of
 the Pico's flash (`settings.c`) and survive power-off; `i` shows them.
 
