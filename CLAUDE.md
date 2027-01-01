@@ -1,0 +1,39 @@
+# PicoMMC
+
+Prototype PCB that connects a Raspberry Pi Pico (RP2040) to an Acorn Atom via
+its PL8 connector, with an SD card. So far the repo holds only hardware
+(KiCad 5.1) and `pins.h`; there is no firmware yet.
+
+## Files
+- `PicoMMC.sch`, `PicoMMC.kicad_pcb`: the current design and the source of
+  truth. Pico = U1, data '245 = U2, address/control '245 = U3, SD adapter
+  module = J4, IRQ FET = Q1 (2N7000, TO-92).
+- `PicoMMC.net`: an **older/different variant**. Pico = U2, a microSD socket
+  (J3), 10K pull-ups on DAT1/DAT2, a UART header on GP0/GP1 (J1) and an SWD
+  header (J2). Don't take reference designators from it. Its GPIO
+  assignments otherwise match the PCB.
+- `PicoMMC` (no extension): a legacy-format netlist that matches the PCB.
+- `*.gbr`, `*.drl`, `PicoMMC.zip`: generated fab outputs; don't hand-edit.
+- `*-bak`, `*.dsn`, `*.ses`, `*.rules`: KiCad and Freerouting byproducts.
+- `RPi_Pico.lib`, `RPi_Pico.pretty/`: local symbol and footprint libraries.
+  Pico footprint pads 1-40 are the Pico's physical pins; 41-43 are SWD.
+- `pins.h`: GPIO map for firmware. Keep it in step with the PCB.
+
+When pulling nets from `PicoMMC.kicad_pcb`, each pad's `(net ...)` is on
+the line after its `(pad ...)` line.
+
+## Hardware facts firmware depends on
+- The Atom bus is on **GP2-GP17**, one contiguous block: A0-A3, 1MHZ, RNW,
+  D0-D7, /RST, /B400. One PIO `in pins, 16` or one `gpio_get_all()` reads
+  all of it.
+- U3 is always enabled and passes Atom -> Pico only.
+- U2 (data): DIR = RNW, /OE = /B400. Drive GP8-GP15 **only** while RNW is
+  high and /B400 is low; otherwise the Pico fights the buffer.
+- /IRQ: set GP26 **high** to pull the Atom's /IRQ low (via Q1).
+- SD pins (CMD GP18, DAT0-3 GP19-22, CLK GP27) don't line up with the
+  RP2040 hardware SPI pins, so the card needs PIO SPI or PIO SDIO.
+  DAT0-3 are consecutive; CLK = DAT0 + 8.
+- Power: the Atom's 5V goes straight to VBUS with no diode, so a USB cable
+  plugged in while the Pico sits on the Atom connects the two 5V supplies.
+  3V3 OUT powers the '245s and the SD card.
+- Free GPIOs: GP0, GP1, GP28.
