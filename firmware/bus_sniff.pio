@@ -1,0 +1,28 @@
+; bus_sniff: one record per Atom bus cycle in which /B400 is low.
+;
+; in_base = GP2, so pin indexes are: 0-3 A0-A3, 4 PHI2, 5 RNW, 6-13 D0-D7,
+; 14 /RST, 15 /B400 (see pins.h; main.c checks this at compile time).
+; jmp_pin = PHI2.
+;
+; While phi2 is high it samples all 16 pins every 2 cycles. The ISR shifts
+; left with no autopush, so each sample pushes the one before it into the
+; upper half. When phi2 is seen low the ISR holds:
+;   bits 31-16: previous sample, always taken while phi2 was still high
+;   bits 15-0:  last sample, may be up to 1 cycle after phi2 fell
+; Write data is taken from the previous sample, so the 6502's short data
+; hold time after phi2 falls doesn't matter.
+;
+; After a push it waits for /B400 low again without waiting for it to go
+; high first, so back-to-back #B40x cycles (e.g. INC #B401) are all seen.
+; That also produces one extra record for the cycle after each access,
+; which has /B400 high in its previous sample; the CPU discards it.
+
+.program bus_sniff
+.wrap_target
+    wait 0 pin 15           ; /B400 low: this cycle is ours
+    wait 1 pin 4            ; phi2 high
+sample:
+    in pins, 16
+    jmp pin sample          ; loop while phi2 is high
+    push noblock
+.wrap

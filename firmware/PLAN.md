@@ -83,6 +83,36 @@ Architecture:
 - **Core 0** runs the SD card, FatFs and the AtoMMC commands. It talks to
   core 1 through the register table and a command flag.
 
+## Phase 1 timing results (on the Atom, 2027-01-01)
+Measured with the Pico's own logic analyser (8 ns resolution) on writes to
+#B400:
+
+| | 1 MHz (`?#BFFE=0`) | 2 MHz (`=1`) | 4 MHz (`=2`) |
+|---|---|---|---|
+| phi2 measured | 1.00 MHz, high 504 ns | 1.98 MHz, high 253 ns | 3.95 MHz, high 129 ns |
+| phi2 fall -> /B400 fall | 64 ns | 64 ns | 64 ns |
+| /B400 fall -> phi2 rise | 432 ns | 184 ns | 56 ns |
+| **/B400 fall -> phi2 fall (read budget)** | 936 ns | 432 ns | **184 ns** |
+| phi2 fall -> /B400 rise | 48 ns | 56 ns | 56 ns |
+| write data valid after phi2 rise | +32 ns | +32 ns | +40 ns |
+
+- /B400 is a plain address decode, **not qualified by phi2**: low 64 ns into
+  the cycle, high ~50 ns after phi2 falls. Back-to-back #B40x cycles keep it
+  low, so cycles must be delimited by phi2 edges.
+- 4 MHz read budget is 184 ns raw, ~160 ns after 65C02 data setup and the
+  LVC245 delay: ~40 cycles at 250 MHz.
+- Write data is valid from phi2 rise + 40 ns until at least /B400 rise
+  (phi2 fall + 48 ns): sampling just before phi2 falls has ample margin.
+- Address and RNW become valid 32-40 ns after phi2 falls, at all three
+  speeds, **before /B400 falls** (64 ns; the Atom's decode takes ~25 ns),
+  and stay stable through phi2 high. So at the moment /B400 falls, the PIO
+  already knows the register and the direction.
+- Reads of #B400 are seen by the sniffer at all three speeds. (No read
+  capture: the analyser triggers on any access; a read-only trigger would
+  need a trigger state machine driving a spare pin such as GP28.)
+- `?#BFFE=2` gives 4 MHz (turbo alone).
+- /RST: one clean debounced reset per BREAK (2 ms low, 20 ms high).
+
 ## Phases
 
 ### 0. Project skeleton
@@ -96,7 +126,7 @@ Architecture:
   no diode, so the PC's 5V and the Atom's 5V would be connected. The probe
   carries no 5V, so flashing over SWD with the Atom powered is safe.
 
-### 1. Bus sniffer (read-only, safe)
+### 1. Bus sniffer (read-only, safe) - **done**, results above
 - PIO program that captures every #B40x access (address, RNW, data) and
   prints it.
 - With no logic analyser, the Pico is the logic analyser: a second PIO
@@ -163,10 +193,14 @@ Architecture:
 ## Phase 0 findings (on the Atom, 2027-01-01)
 - 1MHZ, A0-A3, RNW, /B400 and /RST all reach the Pico correctly.
 - `?#B400=#55` counts as exactly one /B400 access: /B400 is clean.
-- On BREAK the ROM polls #B40x about 45,056 times (one every ~69 us, about
-  3 s), gives up, and returns to the normal prompt. It reads #00, because
-  nothing drives the data lines and U2 passes the pull-downs through.
-  Phase 1 should capture which registers it touches.
+- On BREAK the AtoMMC2 ROM **polls forever** while the interface doesn't
+  answer: it writes #FE to #B400 and reads #B400, in a loop (one access
+  every ~69 us at 1 MHz). It reads #00, because nothing drives the data
+  lines and U2 passes the Pico's pull-downs through. CTRL+BREAK skips the
+  probe and gives the normal prompt. (The 45,056-access "burst" seen in
+  phase 0 was just how long until CTRL+BREAK.) The firmware must answer
+  this #FE probe correctly; take the expected response from the AtoMMC2
+  source (phase 5, but needed as soon as phase 2 drives the bus).
 - /RST is noisy: one BREAK gave 25-69 falling edges (likely a slow edge
   through the LVC245, which has no input hysteresis). Firmware must
   debounce /RST.

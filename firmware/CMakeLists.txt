@@ -31,13 +31,24 @@ pico_sdk_init()
 
 add_executable(picommc
     main.c
+    sniffer.c
+    la.c
     )
+
+pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/bus_sniff.pio)
+pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/la_capture.pio)
 
 target_include_directories(picommc PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 
 target_compile_options(picommc PRIVATE -Wall -Wextra)
 
-target_link_libraries(picommc pico_stdlib)
+target_link_libraries(picommc
+    pico_stdlib
+    pico_multicore
+    hardware_pio
+    hardware_dma
+    hardware_vreg
+    )
 
 # stdio on UART0 (GP0/GP1, 115200 baud) via the debug probe, never USB:
 # USB can't be plugged in while the board is on the Atom (no VBUS diode).

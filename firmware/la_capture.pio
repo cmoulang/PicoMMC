@@ -1,0 +1,24 @@
+; la_capture: the Pico as a 16-channel logic analyser on the Atom bus.
+;
+; in_base = GP2 (same pin order as bus_sniff.pio). jmp_pin = /B400.
+; Autopush at 32 bits, shift left: two samples per word, the earlier one in
+; the upper half. DMA drains the FIFO into a ring buffer.
+;
+; Samples every 2 PIO cycles until /B400 is low (the trigger), then takes
+; x+1 more samples, raises PIO IRQ 0 and stops. The pre-trigger and
+; post-trigger loops are both 2 cycles per sample, so the sample spacing is
+; constant across the trigger. x (post-trigger count - 1) comes from the TX
+; FIFO at start.
+
+.program la_capture
+    pull block
+    mov x, osr
+pre:
+    in pins, 16
+    jmp pin pre             ; keep going while /B400 is high
+post:
+    in pins, 16
+    jmp x-- post
+    irq nowait 0
+halt:
+    jmp halt

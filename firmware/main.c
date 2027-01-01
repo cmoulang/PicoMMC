@@ -1,37 +1,82 @@
-// PicoMMC firmware - phase 0: board bring-up.
+// PicoMMC firmware - phase 1: bus sniffer and logic analyser.
 //
-// Puts every pin in a safe state, then prints the Atom bus state over UART
-// once a second. It never drives the Atom bus, so it's safe to run on the
-// Atom. See PLAN.md.
+// Never drives the Atom bus; safe to run on the Atom. See PLAN.md.
+//
+// UART commands (115200 baud on GP0/GP1):
+//   h  help           i  status           c  clear counters
+//   s  sniffer log on/off
+//   t  arm logic analyser (triggers on next /B400 low)
+//   T  auto mode: re-arm after each capture once the bus has been quiet
+//      for AUTO_QUIET_US (one capture per burst); 'x' dumps the last one
+//   q  cancel armed capture / auto mode
+//   r  next sample rate   x  dump last capture (for tools/la2vcd.py)
 
 #include <stdio.h>
 
 #include "pico/stdlib.h"
+#include "hardware/clocks.h"
 #include "hardware/gpio.h"
+#include "hardware/pio.h"
+#include "hardware/vreg.h"
 
 #include "pins.h"
+#include "sniffer.h"
+#include "la.h"
 
-#define PIN_LED PICO_DEFAULT_LED_PIN    // GP25, on the Pico itself
+#define SYS_CLOCK_KHZ       250000  // 4 MHz Atom bus needs the headroom
+#define AUTO_QUIET_US       200000  // LA auto mode: bus idle time before re-arm
+#define RESET_LOW_US        2000    // /RST must stay low this long to count
+#define RESET_HIGH_US       20000   // ...and high this long before the next
 
-// Edge counters, updated from the GPIO interrupt.
-static volatile uint32_t b400_count;    // /B400 falling edges (accesses)
-static volatile uint32_t reset_count;   // /RST falling edges
+#define PIN_LED PICO_DEFAULT_LED_PIN
 
-static void gpio_edge_callback(uint gpio, uint32_t events)
+static bool la_auto;
+static bool la_auto_pending;        // captured; waiting for a quiet bus
+static volatile bool nrst_fell;
+static volatile uint64_t nrst_fell_us;
+
+static void gpio_callback(uint gpio, uint32_t events)
 {
-    if (!(events & GPIO_IRQ_EDGE_FALL))
+    if (gpio != PIN_NRST || !(events & GPIO_IRQ_EDGE_FALL))
         return;
-    if (gpio == PIN_NB400)
-        b400_count++;
-    else if (gpio == PIN_NRST)
-        reset_count++;
+    if (!nrst_fell) {
+        nrst_fell_us = time_us_64();
+        nrst_fell = true;
+    }
+}
+
+// /RST is noisy: dozens of edges per BREAK, on press and on release, through
+// the LVC245. A reset counts only if /RST is still low RESET_LOW_US after a
+// falling edge; then /RST must be steadily high for RESET_HIGH_US before
+// another reset can count.
+static void poll_reset(void)
+{
+    static bool in_reset;
+    static uint64_t high_since;
+    uint64_t now = time_us_64();
+
+    if (in_reset) {
+        if (!gpio_get(PIN_NRST)) {
+            high_since = 0;
+        } else if (!high_since) {
+            high_since = now;
+        } else if (now - high_since >= RESET_HIGH_US) {
+            in_reset = false;
+            nrst_fell = false;
+        }
+    } else if (nrst_fell && now - nrst_fell_us >= RESET_LOW_US) {
+        nrst_fell = false;
+        if (!gpio_get(PIN_NRST)) {
+            in_reset = true;
+            high_since = 0;
+            sniffer_note_reset();
+        }
+    }
 }
 
 static void init_pins(void)
 {
-    // Atom bus: inputs only. U3 always drives A0-A3, 1MHZ, RNW, /RST and
-    // /B400. U2 drives D0-D7 only during Atom writes to #B40x, so give the
-    // data lines pull-downs to stop them floating the rest of the time.
+    // Atom bus: inputs only. PIO reads them without changing their function.
     for (uint pin = PIN_BUS_BASE; pin < PIN_BUS_BASE + BUS_COUNT; pin++) {
         gpio_init(pin);
         gpio_set_dir(pin, GPIO_IN);
@@ -41,26 +86,21 @@ static void init_pins(void)
             gpio_disable_pulls(pin);
     }
 
-    // /IRQ: GP26 high would pull the Atom's /IRQ low, so hold it low.
+    // /IRQ released (GP26 high would pull it low).
     gpio_init(PIN_IRQ);
     gpio_put(PIN_IRQ, 0);
     gpio_set_dir(PIN_IRQ, GPIO_OUT);
 
-    // SD card idle state for SPI mode: CS high (deselected), CLK low,
-    // MOSI high. DAT0-DAT2 get pull-ups; this PCB revision has no
-    // external pull-up resistors.
+    // SD card idle: CS high, CLK low, MOSI high, pull-ups on DAT0-2.
     gpio_init(PIN_SD_CS);
     gpio_put(PIN_SD_CS, 1);
     gpio_set_dir(PIN_SD_CS, GPIO_OUT);
-
     gpio_init(PIN_SD_SCK);
     gpio_put(PIN_SD_SCK, 0);
     gpio_set_dir(PIN_SD_SCK, GPIO_OUT);
-
     gpio_init(PIN_SD_MOSI);
     gpio_put(PIN_SD_MOSI, 1);
     gpio_set_dir(PIN_SD_MOSI, GPIO_OUT);
-
     const uint sd_inputs[] = { PIN_SD_DAT0, PIN_SD_DAT1, PIN_SD_DAT2 };
     for (uint i = 0; i < count_of(sd_inputs); i++) {
         gpio_init(sd_inputs[i]);
@@ -72,52 +112,100 @@ static void init_pins(void)
     gpio_set_dir(PIN_LED, GPIO_OUT);
 }
 
-// Sample the 1MHZ line in a tight loop to check it's toggling.
-// Reports the fraction of samples that were high and how many edges were
-// seen. This is a sanity check, not a frequency measurement.
-static void sample_1mhz(uint *high_pct, uint *edges)
+static void print_help(void)
 {
-    const uint samples = 20000;
-    uint high = 0, changes = 0;
-    bool last = gpio_get(PIN_1MHZ);
+    printf("commands: h help, i status, c clear, s sniffer log on/off,\n"
+           "          t arm LA (next /B400), T auto (one capture per burst),\n"
+           "          q cancel, r LA rate, x dump LA\n");
+}
 
-    for (uint i = 0; i < samples; i++) {
-        bool now = gpio_get(PIN_1MHZ);
-        high += now;
-        changes += (now != last);
-        last = now;
+static void handle_command(int ch)
+{
+    switch (ch) {
+    case 'h': case '?':
+        print_help();
+        break;
+    case 'i':
+        printf("sys clock %lu MHz\n",
+               (unsigned long)(clock_get_hz(clk_sys) / 1000000));
+        sniffer_print_status();
+        la_print_rate();
+        break;
+    case 'c':
+        sniffer_clear_stats();
+        printf("counters cleared\n");
+        break;
+    case 's':
+        sniffer_set_verbose(!sniffer_verbose());
+        printf("sniffer log %s\n", sniffer_verbose() ? "on" : "off");
+        break;
+    case 't':
+        la_auto = false;
+        la_arm();
+        break;
+    case 'T':
+        la_auto = true;
+        printf("LA auto mode on\n");
+        la_arm();
+        break;
+    case 'q':
+        la_auto = false;
+        la_auto_pending = false;
+        la_cancel();
+        break;
+    case 'r':
+        la_next_rate();
+        break;
+    case 'x':
+        la_dump();
+        break;
+    default:
+        break;
     }
-    *high_pct = high * 100 / samples;
-    *edges = changes;
 }
 
 int main(void)
 {
+    vreg_set_voltage(VREG_VOLTAGE_1_15);
+    busy_wait_us(1000);
+    set_sys_clock_khz(SYS_CLOCK_KHZ, true);
+
     init_pins();
     stdio_init_all();
 
-    gpio_set_irq_enabled_with_callback(PIN_NB400, GPIO_IRQ_EDGE_FALL, true,
-                                       gpio_edge_callback);
-    gpio_set_irq_enabled(PIN_NRST, GPIO_IRQ_EDGE_FALL, true);
+    gpio_set_irq_enabled_with_callback(PIN_NRST, GPIO_IRQ_EDGE_FALL, true,
+                                       gpio_callback);
 
-    printf("\nPicoMMC phase 0 bring-up\n");
-    printf("Bus is input-only; /IRQ held released.\n\n");
+    printf("\nPicoMMC phase 1: bus sniffer + logic analyser, %lu MHz\n",
+           (unsigned long)(clock_get_hz(clk_sys) / 1000000));
+    printf("Bus is input-only; /IRQ released.\n");
+    print_help();
 
+    sniffer_init(pio0);
+    la_init(pio0);
+
+    uint64_t led_next = 0;
     bool led = false;
     while (true) {
-        uint32_t g = gpio_get_all();
-        uint high_pct, edges;
-        sample_1mhz(&high_pct, &edges);
+        int ch = getchar_timeout_us(0);
+        if (ch >= 0)
+            handle_command(ch);
 
-        printf("A=%X D=%02X RNW=%u /RST=%u /B400=%u | 1MHZ high %u%% edges %u"
-               " | B400 accesses %lu resets %lu\n",
-               (unsigned)BUS_ADDR(g), (unsigned)BUS_DATA(g),
-               !!(g & BIT_RNW), !!(g & BIT_NRST), !!(g & BIT_NB400),
-               high_pct, edges,
-               (unsigned long)b400_count, (unsigned long)reset_count);
+        poll_reset();
+        sniffer_poll();
+        if (la_poll() && la_auto)
+            la_auto_pending = true;
+        if (la_auto_pending && sniffer_quiet_us() >= AUTO_QUIET_US) {
+            la_auto_pending = false;
+            if (la_auto)
+                la_arm();
+        }
 
-        led = !led;
-        gpio_put(PIN_LED, led);
-        sleep_ms(1000);
+        uint64_t now = time_us_64();
+        if (now >= led_next) {
+            led = !led;
+            gpio_put(PIN_LED, led);
+            led_next = now + (la_armed() ? 100000 : 500000);
+        }
     }
 }

@@ -3,9 +3,8 @@
 AtoMMC-compatible firmware for the PicoMMC board (Raspberry Pi Pico on an
 Acorn Atom). See `PLAN.md` for the roadmap; `pins.h` has the GPIO map.
 
-Current state: **phase 0 bring-up**. It never drives the Atom bus. It prints
-the bus state and counts /B400 accesses and resets, once a second, over
-UART.
+Current state: **phase 1**, bus sniffer and logic analyser. It never
+drives the Atom bus. The RP2040 runs at 250 MHz.
 
 ## Hardware setup
 - Debug probe SWD to the Pico's 3-pin debug header (SWCLK, GND, SWDIO).
@@ -45,11 +44,32 @@ picocom -b 115200 /dev/ttyACM0
 ```
 The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 
-## Expected output (phase 0)
-```
-A=3 D=00 RNW=1 /RST=1 /B400=1 | 1MHZ high 50% edges 412 | B400 accesses 0 resets 0
-```
-- `/RST=1` and `/B400=1` when idle; `resets` goes up when you press BREAK.
-- `1MHZ` should be roughly 50% high with many edges. 0 edges means the
-  clock isn't arriving.
-- `?#B400` or `?#B400=1` in Atom BASIC should raise `B400 accesses`.
+## Console commands
+| Key | Action |
+|---|---|
+| `h` | help |
+| `i` | status: clock, sniffer counters, analyser rate |
+| `c` | clear counters |
+| `s` | sniffer logging on/off |
+| `t` | arm the logic analyser: triggers on the next /B400 low |
+| `T` | auto mode: one capture per burst of accesses |
+| `q` | cancel capture / auto mode |
+| `r` | analyser sample period: 8, 16, 32, 64 ns |
+| `x` | dump the last capture (run-length encoded) |
+
+The sniffer prints each #B40x access (`W B400 55`, `R B400 00 x123` for
+repeats), at most 40 lines per burst, then a per-register summary when the
+bus goes quiet. After each capture the analyser prints the phi2 frequency
+and the timing of the triggering access against phi2.
+
+## Tools
+- `tools/serlog.py PORT FILE`: log the console with a timestamp per line.
+- `tools/la2vcd.py LOG OUT.vcd`: turn the last `x` dump in a console log
+  into a VCD file for PulseView or GTKWave.
+
+## Atom-side tests
+- Set the CPU speed with the YARRB2: `?#BFFE=0` (1 MHz), `1` (2 MHz),
+  `2` (4 MHz).
+- `?#B400=#55` writes, `P.?#B400` reads.
+- BREAK makes the AtoMMC2 ROM poll #B400 forever (write #FE, read status)
+  until the interface answers; use CTRL+BREAK to skip it.
