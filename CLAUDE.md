@@ -51,7 +51,8 @@ the line after its `(pad ...)` line.
 - Builds for the Pico (RP2040, `build/`) and the Pico 2 (RP2350,
   `build-pico2/`, `-DPICO_BOARD=pico2`). Keep both warning-free. Use
   `#if PICO_RP2350` for chip differences (`PICO_RP2350` is undefined on
-  RP2040 builds). Hardware testing so far is on the RP2040 only.
+  RP2040 builds). Both tested on the Atom; the Pico 2 has the larger
+  4 MHz read margin (48-64 ns vs 32-48 ns).
 - No logic analyser: timing is checked with the Pico itself (PLAN.md).
 - The Atom ROM is AtoMMC2 V3.02E, **PIC build** (timed delays, no
   STATUS_REG handshake). Register/command definitions: hoglet67/AtoMMC2

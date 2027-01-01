@@ -345,6 +345,15 @@ Now, when /RST goes low, `atommc_reset()` (core 0) closes any open files
 and directory listing and changes to `/`; the ROM's CARD_TYPE then
 remounts there. Tested: `*CWD SID`, BREAK, `*CAT` lists the root.
 
+### Pico 2 (RP2350) (2027-01-01)
+The same firmware builds for a Pico 2 (`build-pico2/`, README). On the
+Atom: boots at 250 MHz, card mounts, littlefs settings formatted on first
+boot. Loopback of all 256 values at #B407: 0 errors at 1, 2 and 4 MHz.
+**4 MHz margin: 48-64 ns** (Pico: 32-48 ns): with the drive delayed by
++48 ns, 0 errors in 18 passes of 256 reads; +64 ns: nearly all wrong.
+The data pin pull-downs were removed for both chips (RP2350-E9; nothing
+reads D0-D7 while they float).
+
 ## Target
 - Atom ROM: **AtoMMC2 V3.02E**, the #E000 build. Source: hoglet67/AtoMMC2
   on GitHub (the 6502 ROM; `atmmc2def.asm` has the registers and commands).

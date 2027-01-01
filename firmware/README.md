@@ -41,8 +41,8 @@ ninja -C build-pico2
 ```
 
 Output: `build-pico2/picommc.elf`; the firmware is the same. In VS Code, pick the board with the extension's "Switch Board" command.
-The Pico 2 build is untested on the Atom: re-run the phase 2 margin test
-before relying on it at 4 MHz.
+Tested on the Atom: loopback at 1, 2 and 4 MHz with 0 errors, and a
+4 MHz read margin of 48-64 ns, better than the Pico's 32-48 ns (PLAN.md).
 
 ## Flash over SWD
 ```sh
