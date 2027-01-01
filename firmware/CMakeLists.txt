@@ -35,15 +35,35 @@ add_executable(picommc
     la.c
     regs.c
     responder.c
+    sd_card.c
+    diskio.c
+    storage.c
+    lib/fatfs/ff.c
+    lib/fatfs/ffunicode.c
     )
 
 pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/bus_sniff.pio)
 pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/la_capture.pio)
 pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/bus_respond.pio)
+pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/sd_spi.pio)
 
-target_include_directories(picommc PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+target_include_directories(picommc PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/lib/fatfs
+    )
 
 target_compile_options(picommc PRIVATE -Wall -Wextra)
+
+# FatFs is third-party code: don't hold it to our warning flags.
+set_source_files_properties(lib/fatfs/ff.c lib/fatfs/ffunicode.c
+    PROPERTIES COMPILE_OPTIONS "-Wno-all;-Wno-extra")
+
+# FatFs with exFAT and long filenames needs more than the default 2 KB
+# core 0 stack; 4 KB fills its scratch bank. Core 1 keeps 2 KB.
+target_compile_definitions(picommc PRIVATE
+    PICO_STACK_SIZE=0x1000
+    PICO_CORE1_STACK_SIZE=0x800
+    )
 
 target_link_libraries(picommc
     pico_stdlib

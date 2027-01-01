@@ -6,8 +6,9 @@
 // of the ROM allows ~100 CPU cycles for fast_cmd (25 us at 4 MHz) and polls
 // bit 7 (busy) for slow_cmd; everything here completes in well under 1 us.
 //
-// Implemented so far: heartbeat, card type, firmware/bootloader version,
-// config byte get/set (RAM only), and a loopback register at #B407.
+// Implemented so far: heartbeat, card type (from the SD card, phase 3),
+// firmware/bootloader version, config byte get/set (RAM only), a loopback
+// register at #B407 and a report register at #B406.
 
 #include <stdio.h>
 
@@ -20,10 +21,11 @@ volatile uint32_t regs_table[16] __attribute__((aligned(64)));
 static uint8_t latch;
 static uint8_t cfg_byte = CFG_DEFAULT;
 static bool heartbeat_55;           // next heartbeat answers 0x55
-static uint8_t card_type;           // 0 = none until phase 3
+static volatile uint8_t card_type;  // set by core 0 after mounting
 
 static volatile uint32_t report_count;
 static volatile uint8_t report_value;
+static volatile uint8_t report_max;
 
 static volatile uint32_t stat_commands;
 static volatile uint32_t stat_unknown;
@@ -84,11 +86,18 @@ void __not_in_flash_func(regs_on_access)(unsigned addr, bool rnw, unsigned data)
         break;
     case REG_REPORT:
         report_value = data;
+        if (data > report_max)
+            report_max = data;
         report_count++;
         break;
     default:
         break;
     }
+}
+
+void regs_set_card_type(uint8_t type)
+{
+    card_type = type;
 }
 
 void regs_reset(void)
@@ -110,6 +119,14 @@ void regs_print_status(void)
            "#B407 = %02X\n",
            (unsigned long)stat_commands, (unsigned long)stat_unknown,
            last_unknown, cfg_byte, (unsigned)(regs_table[REG_TEST] & 0xFF));
-    printf("report (#B406): last %u, %lu writes\n", report_value,
-           (unsigned long)report_count);
+    printf("report (#B406): last %u, max %u, %lu writes\n", report_value,
+           report_max, (unsigned long)report_count);
+}
+
+void regs_clear_stats(void)
+{
+    stat_commands = 0;
+    stat_unknown = 0;
+    report_count = 0;
+    report_max = 0;
 }

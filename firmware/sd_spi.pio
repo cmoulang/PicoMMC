@@ -1,0 +1,15 @@
+; sd_spi: SPI mode 0 (clock idles low, data sampled on the rising edge)
+; for the SD card, on the PicoMMC's non-adjacent pins:
+;   out pin  = CMD  (GP18, MOSI)
+;   in pin   = DAT0 (GP19, MISO)
+;   side-set = CLK  (GP27, SCK)
+; CS (DAT3, GP22) is a plain GPIO driven by sd_card.c.
+;
+; Autopull and autopush at 8 bits, shifting left (MSB first): each byte
+; written to the TX FIFO sends one byte and pushes the byte received.
+; 4 PIO cycles per bit, so SCK = PIO clock / 4.
+
+.program sd_spi
+.side_set 1
+    out pins, 1     side 0 [1]  ; change MOSI while SCK is low
+    in pins, 1      side 1 [1]  ; sample MISO on the rising edge

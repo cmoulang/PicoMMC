@@ -44,6 +44,10 @@ void regs_on_access(unsigned addr, bool rnw, unsigned data);
 // Called on core 0 when the Atom is reset.
 void regs_reset(void);
 
+// Card type for CMD_GET_CARD_TYPE: 0 none, 1 MMC, 2 SD, 4 SDHC.
+void regs_set_card_type(uint8_t type);
+
 void regs_print_status(void);
+void regs_clear_stats(void);
 
 #endif // PICOMMC_REGS_H

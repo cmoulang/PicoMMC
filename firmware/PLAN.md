@@ -186,7 +186,29 @@ Original plan:
 - /RST (GP16) resets the register state, debounced: treat it as asserted
   only after it has been low for a few microseconds.
 
-### 3. SD card
+### 3. SD card - **done** (2027-01-01)
+
+Built as: `sd_spi.pio` (SPI mode 0 on CMD/DAT0/CLK, CS on GP22 by GPIO,
+PIO0), `sd_card.c` (SD protocol: MMC, SDv1, SDv2, SDHC/SDXC; single and
+multi-block read/write), `diskio.c` + FatFs R0.16 in `lib/fatfs`
+(LFN, exFAT, relative paths), `storage.c` (mount, list, read and write
+tests).
+Mounted at boot; the card type goes to the register model, so `*HELP`
+shows it. SPI at 12.5 MHz (25 MHz would leave too little of the card's
+output-delay window after the RP2040's input synchroniser).
+
+Results with the 15 GB SDHC AtoMMC card (FAT32, 32 KB clusters):
+- Mounts in 124 ms; root directory lists correctly (50 files, 62 dirs).
+- `/MENU` reads correctly: a valid .ATM header (load/exec #2800, length
+  #092F + 22-byte header = the directory size) and readable contents.
+- 11.85 MB file read at 1,062 KB/s; same CRC32 on repeated reads.
+- Atom loopback at #B407 kept running during mount and the read test.
+- Write test (`w`, card backed up first): 1 MB in 16 KB chunks (multi-
+  sector CMD25) plus a 1000-byte tail (partial sector, CMD24) written at
+  1,178 KB/s, read back with 0 bad bytes, deleted; after a fresh remount
+  the root is unchanged (50 files, 62 dirs).
+
+Original plan:
 - PIO SPI on CMD/DAT0/DAT3/CLK. 4-bit SDIO isn't needed: SPI is already much
   faster than the Atom can use.
 - ChaN's FatFs on top. Test by listing the card's root directory over the

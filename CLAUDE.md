@@ -54,5 +54,9 @@ the line after its `(pad ...)` line.
   `atmmc2def.asm`. Reads are served by PIO1 + DMA from `regs_table`;
   command handling runs on core 1 (`regs.c`) and must finish before the
   ROM reads back (~25 us at 4 MHz for fast commands).
+- SD card: PIO SPI (`sd_spi.pio`, `sd_card.c`) + FatFs R0.16 vendored in
+  `firmware/lib/fatfs` (only `ffconf.h` changed; changes listed at its top).
+  FatFs runs on core 0 only (not reentrant). Core 0 stack is 4 KB, the
+  maximum (scratch bank).
 - 4 MHz read margin is only 32-48 ns: don't lengthen the responder's
   read path (`bus_respond.pio`) without re-running the margin test.

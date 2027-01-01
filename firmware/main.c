@@ -1,10 +1,11 @@
-// PicoMMC firmware - phase 2: bus slave.
+// PicoMMC firmware - phase 3: bus slave + SD card.
 //
 // Answers Atom reads of #B400-#B40F (responder.c, PIO1 + DMA) from a table
 // that core 1 maintains from every access (sniffer.c -> regs.c). Implements
 // the AtoMMC2 heartbeat, card type, versions and config byte, so BREAK
 // completes, plus a loopback register at #B407. The phase 1 sniffer and
-// logic analyser still run on PIO0. See PLAN.md.
+// logic analyser still run on PIO0. The SD card (storage.c, sd_card.c) is
+// on PIO0 as well, with FatFs, on core 0. See PLAN.md.
 //
 // UART commands (115200 baud on GP0/GP1):
 //   h  help           i  status           c  clear counters
@@ -16,6 +17,10 @@
 //   r  next sample rate   x  dump last capture (for tools/la2vcd.py)
 //   d  margin test: responder /B400 check 4 cycles (16 ns) later
 //   D  responder timing back to default
+//   m  (re)mount the SD card and list its root directory
+//   f  SD read test: print BOOTDRV.CFG and MENU, time + CRC32 the largest
+//      root file
+//   w  SD write test: write, verify and delete /PICOMMC.TST
 
 #include <stdio.h>
 
@@ -30,6 +35,7 @@
 #include "la.h"
 #include "regs.h"
 #include "responder.h"
+#include "storage.h"
 
 #define SYS_CLOCK_KHZ       250000  // 4 MHz Atom bus needs the headroom
 #define AUTO_QUIET_US       200000  // LA auto mode: bus idle time before re-arm
@@ -126,7 +132,9 @@ static void print_help(void)
     printf("commands: h help, i status, c clear, s sniffer log on/off,\n"
            "          t arm LA (next /B400), T auto (one capture per burst),\n"
            "          q cancel, r LA rate, x dump LA,\n"
-           "          d responder delay +16 ns, D default delay\n");
+           "          d responder delay +16 ns, D default delay,\n"
+           "          m mount SD and list root, f SD read test,\n"
+           "          w SD write test (creates and deletes /PICOMMC.TST)\n");
 }
 
 static void handle_command(int ch)
@@ -146,6 +154,7 @@ static void handle_command(int ch)
         break;
     case 'c':
         sniffer_clear_stats();
+        regs_clear_stats();
         printf("counters cleared\n");
         break;
     case 's':
@@ -172,6 +181,16 @@ static void handle_command(int ch)
     case 'x':
         la_dump();
         break;
+    case 'f':
+        storage_read_test();
+        break;
+    case 'w':
+        storage_write_test();
+        break;
+    case 'm':
+        if (storage_mount())
+            storage_list("/");
+        break;
     case 'd':
     case 'D':
         responder_set_delay(ch == 'd' ? responder_delay() + 4
@@ -196,7 +215,7 @@ int main(void)
     gpio_set_irq_enabled_with_callback(PIN_NRST, GPIO_IRQ_EDGE_FALL, true,
                                        gpio_callback);
 
-    printf("\nPicoMMC phase 2: bus slave, %lu MHz\n",
+    printf("\nPicoMMC phase 3: bus slave + SD card, %lu MHz\n",
            (unsigned long)(clock_get_hz(clk_sys) / 1000000));
     print_help();
 
@@ -204,6 +223,10 @@ int main(void)
     sniffer_init(pio0);     // starts core 1, which runs the register model
     la_init(pio0);
     responder_init(pio1, regs_table);
+
+    storage_init(pio0);
+    if (storage_mount())
+        storage_list("/");
 
     uint64_t led_next = 0;
     bool led = false;

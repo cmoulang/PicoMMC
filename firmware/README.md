@@ -3,10 +3,12 @@
 AtoMMC-compatible firmware for the PicoMMC board (Raspberry Pi Pico on an
 Acorn Atom). See `PLAN.md` for the roadmap; `pins.h` has the GPIO map.
 
-Current state: **phase 2**, bus slave. The Pico answers Atom reads of
-#B400-#B40F (PIO1 + DMA) and implements the AtoMMC2 heartbeat, card type,
-versions and config byte, so BREAK completes. No SD card yet. The RP2040
-runs at 250 MHz. The phase 1 sniffer and logic analyser still run.
+Current state: **phase 3**, bus slave + SD card. The Pico answers Atom
+reads of #B400-#B40F (PIO1 + DMA) and implements the AtoMMC2 heartbeat,
+card type, versions and config byte, so BREAK completes. The SD card is
+mounted at boot (PIO SPI + FatFs); AtoMMC file commands come in phase 5.
+The RP2040 runs at 250 MHz. The phase 1 sniffer and logic analyser still
+run.
 
 ## Hardware setup
 - Debug probe SWD to the Pico's 3-pin debug header (SWCLK, GND, SWDIO).
@@ -60,6 +62,9 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `x` | dump the last capture (run-length encoded) |
 | `d` | margin test: responder reads 16 ns later (up to +64 ns) |
 | `D` | responder timing back to default |
+| `m` | (re)mount the SD card and list the root directory |
+| `f` | SD read test: dump `/BOOTDRV.CFG` and `/MENU`, time + CRC32 the largest root file |
+| `w` | SD write test: write, verify and delete `/PICOMMC.TST` (about 1 MB) |
 
 The sniffer prints each #B40x access (`W B400 55`, `R B400 00 x123` for
 repeats), at most 40 lines per burst, then a per-register summary when the
