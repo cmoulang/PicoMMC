@@ -6,5 +6,6 @@
 
 void xfer_put(void);    // console 'u'
 void xfer_get(void);    // console 'g'
+void xfer_list(void);   // console 'l': directory listing
 
 #endif // PICOMMC_XFER_H

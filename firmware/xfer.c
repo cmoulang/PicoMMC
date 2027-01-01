@@ -10,6 +10,11 @@
 // Get ('g'): the PC sends "<path>\n"; the Pico answers "SIZE <n>\n", hex
 // lines of 64 bytes, then "END <crc32>\n".
 //
+// List ('l'): the PC sends "<path>\n"; the Pico answers one line per entry,
+// "E <attr> <size> <yyyy-mm-dd> <hh:mm> <name>" (attr: FatFs attribute bits
+// in hex, 10 = directory), then "END <files> <dirs>". Hidden and system
+// entries are included; the PC decides what to show.
+//
 // Slow AtoMMC commands keep running (atommc_poll) while waiting for input.
 
 #include <stdio.h>
@@ -149,6 +154,40 @@ void xfer_put(void)
         return;
     }
     printf("OK %lu %08lX\n", done, (unsigned long)crc);
+}
+
+void xfer_list(void)
+{
+    char path[LINE_MAX];
+    if (!read_line(path, sizeof path)) {
+        printf("ERR no path\n");
+        return;
+    }
+    static DIR dir;
+    static FILINFO fno;             // static: LFN buffers make it ~600 bytes
+    FRESULT fr = f_opendir(&dir, path[0] ? path : "/");
+    if (fr != FR_OK) {
+        printf("ERR open %d\n", fr);
+        return;
+    }
+    unsigned files = 0, dirs = 0;
+    while ((fr = f_readdir(&dir, &fno)) == FR_OK && fno.fname[0]) {
+        printf("E %02X %llu %04u-%02u-%02u %02u:%02u %s\n", fno.fattrib,
+               (unsigned long long)fno.fsize,
+               1980u + (fno.fdate >> 9), (fno.fdate >> 5) & 15u,
+               fno.fdate & 31u, fno.ftime >> 11, (fno.ftime >> 5) & 63u,
+               fno.fname);
+        if (fno.fattrib & AM_DIR)
+            dirs++;
+        else
+            files++;
+        health_feed();
+    }
+    f_closedir(&dir);
+    if (fr != FR_OK)
+        printf("ERR read %d\n", fr);
+    else
+        printf("END %u %u\n", files, dirs);
 }
 
 void xfer_get(void)

@@ -69,22 +69,24 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `d` | margin test: responder reads 16 ns later (up to +64 ns) |
 | `D` | responder timing back to default |
 | `a` | AtoMMC command trace on/off: each slow command, its status and time |
-| `u` / `g` | put / get a file on the card (used by `tools/sdfile.py`) |
+| `u` / `g` / `l` | put / get a file, list a directory (used by `tools/sdfile.py`) |
 | `W` / `V` | watchdog test: hang core 0 / core 1; the Pico restarts in ~3 s |
+| `m` | (re)mount the SD card and list the root directory |
+| `f` | SD read test: dump `/BOOTDRV.CFG` and `/MENU`, time + CRC32 the largest root file |
+| `w` | SD write test: write, verify and delete `/PICOMMC.TST` (about 1 MB) |
 
-Files can be copied to and from the card over the debug probe's UART,
+Files can be listed and copied to and from the card over the debug probe's UART,
 without taking it out (stop `serlog.py` first; only one program can read
 the port):
 
     python3 tools/sdfile.py /dev/ttyACM0 put GAME.DSK /GAME.DSK
     python3 tools/sdfile.py /dev/ttyACM0 get /BOOTDRV.CFG bootdrv.cfg
+    python3 tools/sdfile.py /dev/ttyACM0 ls /SID     # directory listing
+    python3 tools/sdfile.py /dev/ttyACM0 ls -a        # root, hidden files too
     python3 tools/atmbasic.py prog.txt PROG      # BASIC listing -> Atom file
 
 `*CFG` settings are saved in a littlefs filesystem in the top 64 KB of
 the Pico's flash (`settings.c`) and survive power-off; `i` shows them.
-| `m` | (re)mount the SD card and list the root directory |
-| `f` | SD read test: dump `/BOOTDRV.CFG` and `/MENU`, time + CRC32 the largest root file |
-| `w` | SD write test: write, verify and delete `/PICOMMC.TST` (about 1 MB) |
 
 The sniffer prints each #B40x access (`W B400 55`, `R B400 00 x123` for
 repeats), at most 40 lines per burst, then a per-register summary when the
