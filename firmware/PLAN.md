@@ -351,6 +351,10 @@ Atom: boots at 250 MHz, card mounts, littlefs settings formatted on first
 boot. Loopback of all 256 values at #B407: 0 errors at 1, 2 and 4 MHz.
 **4 MHz margin: 48-64 ns** (Pico: 32-48 ns): with the drive delayed by
 +48 ns, 0 errors in 18 passes of 256 reads; +64 ns: nearly all wrong.
+Soak (`SOAK`, 4 MHz, SDDOS + random-access files): 5 passes, 0 data
+errors, 2,800 slow commands, 77,494 bus accesses, 0 dropped, 0 SD
+failures; BREAK mid-pass recovered each time. A short run: minutes, not
+the Pico's 24 minutes.
 The data pin pull-downs were removed for both chips (RP2350-E9; nothing
 reads D0-D7 while they float).
 
