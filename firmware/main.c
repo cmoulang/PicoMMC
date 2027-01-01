@@ -4,7 +4,8 @@
 // that core 1 maintains from every access (sniffer.c -> regs.c). Core 1
 // handles the fast commands and the data buffer; slow commands (files and
 // directories) run on core 0 (atommc.c) with FatFs and the SD card
-// (storage.c, sd_card.c, PIO0). #B406/#B407 are PicoMMC test registers.
+// (storage.c, sd_card.c, PIO0). *CFG is saved in a littlefs filesystem at
+// the top of flash (settings.c). #B406/#B407 are PicoMMC test registers.
 // The phase 1 sniffer and logic analyser still run on PIO0. See PLAN.md.
 //
 // UART commands (115200 baud on GP0/GP1):
@@ -38,6 +39,7 @@
 #include "responder.h"
 #include "storage.h"
 #include "atommc.h"
+#include "settings.h"
 
 #define SYS_CLOCK_KHZ       250000  // 4 MHz Atom bus needs the headroom
 #define AUTO_QUIET_US       200000  // LA auto mode: bus idle time before re-arm
@@ -152,6 +154,7 @@ static void handle_command(int ch)
         sniffer_print_status();
         regs_print_status();
         atommc_print_status();
+        settings_print_status();
         printf("responder: /B400 checked %u ns after phi2 falls (set x %u)\n",
                responder_delay_ns(), responder_delay());
         la_print_rate();
@@ -229,6 +232,7 @@ int main(void)
     print_help();
 
     regs_init();
+    settings_init();        // saved *CFG, before the Atom can read it
     sniffer_init(pio0);     // starts core 1, which runs the register model
     la_init(pio0);
     responder_init(pio1, regs_table);
@@ -247,6 +251,7 @@ int main(void)
         poll_reset();
         sniffer_poll();
         atommc_poll();
+        settings_poll();
         if (la_poll() && la_auto)
             la_auto_pending = true;
         if (la_auto_pending && sniffer_quiet_us() >= AUTO_QUIET_US) {

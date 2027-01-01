@@ -24,7 +24,7 @@ uint8_t regs_buf[256];
 
 static uint8_t buf_index;           // next READ_DATA / WRITE_DATA position
 static uint8_t latch;
-static uint8_t cfg_byte = CFG_DEFAULT;
+static volatile uint8_t cfg_byte = CFG_DEFAULT;
 static uint8_t port_ddr = 0xFF;     // emulated PIC port B (no pins)
 static uint8_t port_val;
 static bool heartbeat_55;           // next heartbeat answers 0x55
@@ -187,6 +187,16 @@ void regs_job_done(const regs_job_t *job, uint8_t status)
     __dmb();                    // buffer writes land before the status
     if (cmd_seq == job->seq)
         set_result(status);
+}
+
+uint8_t regs_cfg(void)
+{
+    return cfg_byte;
+}
+
+void regs_set_cfg(uint8_t cfg)
+{
+    cfg_byte = cfg;
 }
 
 void regs_reset(void)

@@ -242,7 +242,8 @@ Split by deadline:
   matching ignores case. *RMDIR refuses files (the reference deletes them).
 - CMD_GET_CARD_TYPE (every BREAK, *HELP) flushes/closes open files and
   remounts the card (~25 ms), keeping the current directory.
-- F/W version reports 2.D (the protocol level). `*CFG` is RAM only.
+- F/W version reports 2.D (the protocol level).
+- `*CFG` is saved across power-off (see "Settings" below).
 - Not implemented: SDDOS image commands 0x40-0x47, EXEC_PACKET (EEPROM),
   GETCWD (not in the reference either): they return "NOT ENABLED".
 
@@ -254,6 +255,19 @@ Results on the Atom (AtoMMC2 V3.02E), 15 GB SDHC card:
 - 4 MHz: menu, `*CWD /`, `*CAT`, BASIC `SAVE`/`LOAD`/`LIST`/`RUN`,
   `*INFO`, `*REN`, `*DELETE`, `*MKDIR`, `*RMDIR` all correct.
 - ~40 BREAKs, some 0.2 s apart: every one re-mounted and reported SDHC.
+
+### Settings in flash - **done** (2027-01-01)
+`settings.c`: littlefs v2.11.3 (vendored unmodified in `lib/littlefs`,
+BSD-3) in the top 64 KB of flash (16 x 4 KB blocks, offset 0x1F0000).
+Core 1 answers `*CFG NN` at once; core 0 notices the change and saves it.
+Flash writes stop XIP, which is safe with core 1 still running because the
+binary is copy_to_ram (a build without it fails with `#error`); core 1 is
+not paused (multicore lockout would stop it answering the bus), only core
+0's interrupts are off during each erase/program.
+- First boot formats the area (littlefs logs "Corrupted dir pair" once).
+- Tested: `*CFG 41`, Atom powered off and on, the Pico loaded 41 from
+  flash at boot; `*CFG 40` restored. Saves took under 1 ms (an occasional
+  one erases a sector, ~50 ms, on core 0 only).
 
 ### 6. Hardening
 - Card removed or swapped while running, a reset mid-command, a watchdog,

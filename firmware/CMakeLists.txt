@@ -38,8 +38,11 @@ add_executable(picommc
     sd_card.c
     diskio.c
     storage.c
+    settings.c
     lib/fatfs/ff.c
     lib/fatfs/ffunicode.c
+    lib/littlefs/lfs.c
+    lib/littlefs/lfs_util.c
     )
 
 pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/bus_sniff.pio)
@@ -50,12 +53,15 @@ pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/sd_spi.pio)
 target_include_directories(picommc PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_CURRENT_LIST_DIR}/lib/fatfs
+    ${CMAKE_CURRENT_LIST_DIR}/lib/littlefs
     )
 
 target_compile_options(picommc PRIVATE -Wall -Wextra)
 
-# FatFs is third-party code: don't hold it to our warning flags.
+# FatFs and littlefs are third-party code: don't hold them to our warning
+# flags.
 set_source_files_properties(lib/fatfs/ff.c lib/fatfs/ffunicode.c
+    lib/littlefs/lfs.c lib/littlefs/lfs_util.c
     PROPERTIES COMPILE_OPTIONS "-Wno-all;-Wno-extra")
 
 # FatFs with exFAT and long filenames needs more than the default 2 KB
@@ -63,6 +69,8 @@ set_source_files_properties(lib/fatfs/ff.c lib/fatfs/ffunicode.c
 target_compile_definitions(picommc PRIVATE
     PICO_STACK_SIZE=0x1000
     PICO_CORE1_STACK_SIZE=0x800
+    LFS_NO_MALLOC       # littlefs: static buffers only (settings.c)
+    LFS_NO_DEBUG
     )
 
 target_link_libraries(picommc
@@ -71,6 +79,7 @@ target_link_libraries(picommc
     hardware_pio
     hardware_dma
     hardware_vreg
+    hardware_flash
     )
 
 # stdio on UART0 (GP0/GP1, 115200 baud) via the debug probe, never USB:

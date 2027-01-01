@@ -62,5 +62,9 @@ the line after its `(pad ...)` line.
   `firmware/lib/fatfs` (only `ffconf.h` changed; changes listed at its top).
   FatFs runs on core 0 only (not reentrant). Core 0 stack is 4 KB, the
   maximum (scratch bank).
+- Flash: the top 64 KB (offset 0x1F0000) holds a littlefs settings
+  filesystem (`settings.c`, `lib/littlefs`); keep the binary below it.
+  Flash writes rely on copy_to_ram: core 1 keeps running (no multicore
+  lockout) and must never execute or read from flash.
 - 4 MHz read margin is only 32-48 ns: don't lengthen the responder's
   read path (`bus_respond.pio`) without re-running the margin test.

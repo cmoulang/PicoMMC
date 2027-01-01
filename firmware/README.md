@@ -62,6 +62,9 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `d` | margin test: responder reads 16 ns later (up to +64 ns) |
 | `D` | responder timing back to default |
 | `a` | AtoMMC command trace on/off: each slow command, its status and time |
+
+`*CFG` settings are saved in a littlefs filesystem in the top 64 KB of
+the Pico's flash (`settings.c`) and survive power-off; `i` shows them.
 | `m` | (re)mount the SD card and list the root directory |
 | `f` | SD read test: dump `/BOOTDRV.CFG` and `/MENU`, time + CRC32 the largest root file |
 | `w` | SD write test: write, verify and delete `/PICOMMC.TST` (about 1 MB) |

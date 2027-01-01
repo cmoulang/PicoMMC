@@ -63,7 +63,7 @@
 // AtoMMC2 PIC firmware 2.13 is the protocol level implemented (it added
 // MKDIR, RMDIR and RENAME); *HELP shows this.
 #define FW_VERSION          0x2D
-#define CFG_DEFAULT         0x40    // SHIFT+BREAK runs the menu
+#define CFG_DEFAULT         0x40    // SHIFT+BREAK runs the menu; saved by settings.c
 
 // Read-value table: the responder drives regs_table[addr] on a read.
 extern volatile uint32_t regs_table[16];
@@ -89,6 +89,11 @@ bool regs_job_take(regs_job_t *job);
 // Core 0: post the status for a job (dropped if the Atom has sent another
 // command since, e.g. after a reset).
 void regs_job_done(const regs_job_t *job, uint8_t status);
+
+// The config byte (*CFG): read by core 0 to save it, set at boot from the
+// saved copy (settings.c).
+uint8_t regs_cfg(void);
+void regs_set_cfg(uint8_t cfg);
 
 // Called on core 0 when the Atom is reset.
 void regs_reset(void);
