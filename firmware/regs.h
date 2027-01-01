@@ -40,6 +40,15 @@
 #define CMD_INIT_WRITE      0x21
 #define CMD_READ_BYTES      0x22
 #define CMD_WRITE_BYTES     0x23
+#define CMD_FILE_OPEN_IMG   0x12    // SDDOS: mount image (drive in buf[0])
+#define CMD_LOAD_PARAM      0x40    // SDDOS: drive + 256-byte sector number
+#define CMD_GET_IMG_STATUS  0x41    // SDDOS: drive attributes (latch = drive)
+#define CMD_GET_IMG_NAME    0x42
+#define CMD_READ_IMG_SEC    0x43
+#define CMD_WRITE_IMG_SEC   0x44
+#define CMD_SER_IMG_INFO    0x45
+#define CMD_VALID_IMG_NAMES 0x46
+#define CMD_IMG_UNMOUNT     0x47    // latch = drive
 #define CMD_GET_CARD_TYPE   0x80
 #define CMD_GET_PORT_DDR    0xA0
 #define CMD_SET_PORT_DDR    0xA1
@@ -59,6 +68,10 @@
 #define STATUS_BUSY         0x80
 #define ERROR_MASK          0x3F
 #define FILENUM_OFFSET      0x20    // open of file 1-3 returns 0x40|0x20|n
+#define ERROR_INVALID_DRIVE 0x09    // SDDOS: "NO DISK"
+#define ERROR_READ_ONLY     0x0A    // SDDOS: image is read-only
+#define ERROR_ALREADY_MOUNT 0x0A    // SDDOS: image is in another drive
+#define IMG_NONE            0xFF    // SDDOS drive attribute: nothing mounted
 
 // AtoMMC2 PIC firmware 2.13 is the protocol level implemented (it added
 // MKDIR, RMDIR and RENAME); *HELP shows this.
@@ -89,6 +102,12 @@ bool regs_job_take(regs_job_t *job);
 // Core 0: post the status for a job (dropped if the Atom has sent another
 // command since, e.g. after a reset).
 void regs_job_done(const regs_job_t *job, uint8_t status);
+
+// SDDOS: core 1 answers CMD_LOAD_PARAM and CMD_GET_IMG_STATUS (both
+// fast_cmd). Core 0 reads the parameters for the next sector transfer, and
+// keeps the drive attributes (IMG_NONE or the image's FAT attributes) here.
+void regs_img_param(uint8_t *drive, uint32_t *sector);
+void regs_set_img_attr(unsigned drive, uint8_t attr);
 
 // The config byte (*CFG): read by core 0 to save it, set at boot from the
 // saved copy (settings.c).

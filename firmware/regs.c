@@ -9,6 +9,9 @@
 //     each read loads the next buffer byte into the table.
 //   - INIT_READ/INIT_WRITE are followed only by a short delay, so they are
 //     handled here too.
+//   - The SDDOS ROM reads a sector with a 15-cycle loop (a #B402 read every
+//     3.75 us at 4 MHz), and sends LOAD_PARAM and GET_IMG_STATUS as fast
+//     commands.
 // Every other command is sent with slow_cmd (the ROM polls until bit 7
 // clears): it is set to STATUS_BUSY and handed to core 0 (atommc.c).
 
@@ -28,6 +31,9 @@ static volatile uint8_t cfg_byte = CFG_DEFAULT;
 static uint8_t port_ddr = 0xFF;     // emulated PIC port B (no pins)
 static uint8_t port_val;
 static bool heartbeat_55;           // next heartbeat answers 0x55
+static volatile uint8_t img_drive;  // SDDOS CMD_LOAD_PARAM
+static volatile uint32_t img_sector;
+static volatile uint8_t img_attr[4] = { IMG_NONE, IMG_NONE, IMG_NONE, IMG_NONE };
 
 // Job hand-over. Core 1 writes the job fields, then job_seq; core 0 reads
 // job_seq, the fields, and job_seq again to be sure they belong together.
@@ -120,6 +126,17 @@ static void __not_in_flash_func(do_command)(uint8_t cmd)
     case CMD_READ_AUX:
         set_result(0x00);
         break;
+    case CMD_LOAD_PARAM:
+        // buf[0] = drive, buf[1-4] = sector (little-endian). Captured now:
+        // a write then refills the buffer with the sector data.
+        img_drive = regs_buf[0] & 3;
+        img_sector = regs_buf[1] | regs_buf[2] << 8 | regs_buf[3] << 16 |
+                     (uint32_t)regs_buf[4] << 24;
+        set_result(STATUS_OK);
+        break;
+    case CMD_GET_IMG_STATUS:
+        set_result(img_attr[latch & 3]);
+        break;
     default:
         queue_job(cmd, file);
         break;
@@ -187,6 +204,17 @@ void regs_job_done(const regs_job_t *job, uint8_t status)
     __dmb();                    // buffer writes land before the status
     if (cmd_seq == job->seq)
         set_result(status);
+}
+
+void regs_img_param(uint8_t *drive, uint32_t *sector)
+{
+    *drive = img_drive;
+    *sector = img_sector;
+}
+
+void regs_set_img_attr(unsigned drive, uint8_t attr)
+{
+    img_attr[drive & 3] = attr;
 }
 
 uint8_t regs_cfg(void)

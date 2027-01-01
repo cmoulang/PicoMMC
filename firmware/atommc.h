@@ -5,6 +5,8 @@
 
 #include <stdbool.h>
 
+void atommc_init(void);
+
 // Run the pending slow command, if any. Call often from the core 0 loop.
 void atommc_poll(void);
 

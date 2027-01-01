@@ -5,6 +5,8 @@
 // and, as a reference only, hoglet67/AtoMMC2Firmware; no code is taken
 // from that firmware.
 //
+// SDDOS disk images are in sddos.c.
+//
 // Core 1 (regs.c) queues every slow command; atommc_poll() runs it and
 // posts the status. Names arrive NUL-terminated in regs_buf; results that
 // carry data are left in regs_buf for the ROM to read after INIT_READ.
@@ -19,6 +21,7 @@
 #include "ff.h"
 #include "regs.h"
 #include "sd_card.h"
+#include "sddos.h"
 #include "storage.h"
 
 #define NUM_FILES       4       // 0 = *LOAD/*SAVE etc., 1-3 = random access
@@ -271,11 +274,17 @@ static uint8_t write_cmd(unsigned n, unsigned count)
 
 // Card --------------------------------------------------------------------
 
+void atommc_init(void)
+{
+    sddos_init();
+}
+
 bool atommc_mount(bool verbose)
 {
     // Flush anything still open, keep the current directory if possible.
     for (unsigned n = 0; n < NUM_FILES; n++)
         close_file(n);
+    sddos_close_all();
     if (dir_open) {
         f_closedir(&dir);
         dir_open = false;
@@ -345,8 +354,17 @@ static uint8_t run_job(const regs_job_t *job, const char **what)
     case CMD_READ_BYTES:      *what = "READ";       return read_cmd(n, job->latch);
     case CMD_WRITE_BYTES:     *what = "WRITE";      return write_cmd(n, job->latch);
     case CMD_GET_CARD_TYPE:   *what = "CARD_TYPE";  return card_type_cmd();
+    case CMD_FILE_OPEN_IMG:   *what = "IMG_MOUNT";  return sddos_mount();
+    case CMD_GET_IMG_NAME:    *what = "IMG_NAMES";  return sddos_names();
+    case CMD_READ_IMG_SEC:    *what = "IMG_READ";   return sddos_sector(false);
+    case CMD_WRITE_IMG_SEC:   *what = "IMG_WRITE";  return sddos_sector(true);
+    case CMD_SER_IMG_INFO:    *what = "IMG_SAVE";   return sddos_serialise();
+    case CMD_VALID_IMG_NAMES: *what = "IMG_VALID";  return sddos_validate();
+    case CMD_IMG_UNMOUNT:
+        *what = "IMG_UNMOUNT";
+        return sddos_unmount(job->latch);
     default:
-        // SDDOS image commands (0x40-0x47), EXEC_PACKET etc.
+        // EXEC_PACKET (PIC EEPROM access), GETCWD etc.
         *what = "unsupported";
         return complete(FR_NOT_ENABLED);
     }
@@ -359,6 +377,9 @@ void atommc_poll(void)
         return;
 
     const char *what = "?";
+    uint8_t img_drive;
+    uint32_t img_sector;
+    regs_img_param(&img_drive, &img_sector);  // before the ROM sends the next
     uint64_t t0 = trace ? time_us_64() : 0;
     uint8_t status = run_job(&job, &what);
     regs_job_done(&job, status);
@@ -380,6 +401,14 @@ void atommc_poll(void)
         case CMD_DIR_READ:
             printf(" \"%s\"", buf_name(name, sizeof name, 0));
             break;
+        case CMD_FILE_OPEN_IMG:
+            printf(" drive %u \"%s\"", regs_buf[0] & 3,
+                   buf_name(name, sizeof name, 1));
+            break;
+        case CMD_READ_IMG_SEC: case CMD_WRITE_IMG_SEC:
+            printf(" drive %u sector %lu", img_drive,
+                   (unsigned long)img_sector);
+            break;
         default:
             break;
         }
@@ -398,6 +427,7 @@ void atommc_print_status(void)
     printf("atommc: %lu slow commands, %lu errors, %u files open, trace %s\n",
            (unsigned long)stat_jobs, (unsigned long)stat_errors, open,
            trace ? "on" : "off");
+    sddos_print_status();
 }
 
 void atommc_clear_stats(void)

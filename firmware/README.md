@@ -6,7 +6,8 @@ Acorn Atom). See `PLAN.md` for the roadmap; `pins.h` has the GPIO map.
 Current state: **phase 5**, AtoMMC2 protocol. With the AtoMMC2 ROM the
 Atom can use the SD card: `*CAT`, `*LOAD`/`*SAVE`, `*RUN`, `*CWD`,
 `*MKDIR`/`*RMDIR`, `*REN`, `*DELETE`, `*INFO`, random-access files and the
-SHIFT+BREAK menu, at 1, 2 and 4 MHz. Not yet: SDDOS disk images. The
+SHIFT+BREAK menu, at 1, 2 and 4 MHz. SDDOS disk images work with the SDDOS
+ROM (type `SDDOS`, then `*DIN`, `*DCAT`, ...). The
 RP2040 runs at 250 MHz; the phase 1 sniffer and logic analyser still run.
 
 ## Hardware setup
@@ -62,6 +63,15 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `d` | margin test: responder reads 16 ns later (up to +64 ns) |
 | `D` | responder timing back to default |
 | `a` | AtoMMC command trace on/off: each slow command, its status and time |
+| `u` / `g` | put / get a file on the card (used by `tools/sdfile.py`) |
+
+Files can be copied to and from the card over the debug probe's UART,
+without taking it out (stop `serlog.py` first; only one program can read
+the port):
+
+    python3 tools/sdfile.py /dev/ttyACM0 put GAME.DSK /GAME.DSK
+    python3 tools/sdfile.py /dev/ttyACM0 get /BOOTDRV.CFG bootdrv.cfg
+    python3 tools/atmbasic.py prog.txt PROG      # BASIC listing -> Atom file
 
 `*CFG` settings are saved in a littlefs filesystem in the top 64 KB of
 the Pico's flash (`settings.c`) and survive power-off; `i` shows them.

@@ -222,7 +222,7 @@ Original plan:
 Not needed by the #E000 ROM build; revisit only for "IRQ on reset" (#A000
 build) or our own features.
 
-### 5. AtoMMC protocol - **done** (2027-01-01), except SDDOS images
+### 5. AtoMMC protocol - **done** (2027-01-01)
 PicoMMC's own implementation. hoglet67/AtoMMC2Firmware (v2.13, CC BY-NC-SA)
 and the older AtomFpga copy (v2.10, Apache 2.0) were used as a reference
 for behaviour only; no code is taken from them.
@@ -244,8 +244,8 @@ Split by deadline:
   remounts the card (~25 ms), keeping the current directory.
 - F/W version reports 2.D (the protocol level).
 - `*CFG` is saved across power-off (see "Settings" below).
-- Not implemented: SDDOS image commands 0x40-0x47, EXEC_PACKET (EEPROM),
-  GETCWD (not in the reference either): they return "NOT ENABLED".
+- Not implemented: EXEC_PACKET (PIC EEPROM access) and GETCWD (not in the
+  reference either): they return "NOT ENABLED".
 
 Results on the Atom (AtoMMC2 V3.02E), 15 GB SDHC card:
 - 1 MHz: `*HELP` (F/W 2.D, card SDHC), `*CAT` (~440 entries), `*CAT MNU`
@@ -255,6 +255,33 @@ Results on the Atom (AtoMMC2 V3.02E), 15 GB SDHC card:
 - 4 MHz: menu, `*CWD /`, `*CAT`, BASIC `SAVE`/`LOAD`/`LIST`/`RUN`,
   `*INFO`, `*REN`, `*DELETE`, `*MKDIR`, `*RMDIR` all correct.
 - ~40 BREAKs, some 0.2 s apart: every one re-mounted and reported SDHC.
+
+### SDDOS disk images - **done** (2027-01-01)
+`sddos.c`: commands 0x12 (*DIN) and 0x40-0x47, for the SDDOS v3 ROM
+(AtomFpga `software/sdrom3`; the user's is in YARRB bank 0 at #A000 and is
+started by typing `SDDOS`, no asterisk). Images are files of 256-byte
+sectors; the drive table is in `/BOOTDRV.CFG` in the PIC's format (4 x
+13-byte name + attribute byte, FF = empty).
+- Core 1 answers LOAD_PARAM (captures drive + sector from the buffer) and
+  GET_IMG_STATUS: SDDOS sends both as fast commands. SDDOS reads a sector
+  with a 15-cycle loop, a #B402 read every 3.75 us at 4 MHz.
+- On purpose unlike the PIC: a FIL per drive (the PIC shares file 3's);
+  image paths fixed at *DIN (a later *CWD doesn't break them), stored
+  relative to the root in BOOTDRV.CFG when they fit 12 characters;
+  BOOTDRV.CFG always in the root and written only on change; reads past
+  the end of an image give zeros; an I/O error leaves the drive mounted.
+- Tested at 1 and 4 MHz: `*DCAT`, `*DIN`, `*DDISKS`, `*FORMAT`, BASIC
+  SAVE/LOAD/RUN into the image, BREAK keeps the drive, `*DOUT` clears
+  BOOTDRV.CFG back to FF. At 4 MHz a 4 KB block (16 sectors) saved, cleared,
+  loaded and compared: 0 errors. The image, fetched with sdfile.py, holds
+  the catalogue and data where expected.
+
+### Console file transfer
+`xfer.c` + `tools/sdfile.py`: put/get files on the card over the debug
+UART (hex lines, one ack per line, CRC32 check), without taking the card
+out. `tools/atmbasic.py` turns a BASIC listing into an ATM file (program
+text at #2900: 0D, then number-high, number-low, text, 0D per line, then
+FF; checked against a program SDDOS saved).
 
 ### Settings in flash - **done** (2027-01-01)
 `settings.c`: littlefs v2.11.3 (vendored unmodified in `lib/littlefs`,

@@ -4,7 +4,7 @@
 // that core 1 maintains from every access (sniffer.c -> regs.c). Core 1
 // handles the fast commands and the data buffer; slow commands (files and
 // directories) run on core 0 (atommc.c) with FatFs and the SD card
-// (storage.c, sd_card.c, PIO0). *CFG is saved in a littlefs filesystem at
+// (storage.c, sd_card.c, PIO0), including SDDOS disk images (sddos.c). *CFG is saved in a littlefs filesystem at
 // the top of flash (settings.c). #B406/#B407 are PicoMMC test registers.
 // The phase 1 sniffer and logic analyser still run on PIO0. See PLAN.md.
 //
@@ -23,6 +23,7 @@
 //   f  SD read test: print BOOTDRV.CFG and MENU, time + CRC32 the largest
 //      root file
 //   w  SD write test: write, verify and delete /PICOMMC.TST
+//   u  g  put / get a file on the card (used by tools/sdfile.py)
 
 #include <stdio.h>
 
@@ -40,6 +41,7 @@
 #include "storage.h"
 #include "atommc.h"
 #include "settings.h"
+#include "xfer.h"
 
 #define SYS_CLOCK_KHZ       250000  // 4 MHz Atom bus needs the headroom
 #define AUTO_QUIET_US       200000  // LA auto mode: bus idle time before re-arm
@@ -139,7 +141,8 @@ static void print_help(void)
            "          q cancel, r LA rate, x dump LA,\n"
            "          d responder delay +16 ns, D default delay,\n"
            "          m mount SD and list root, f SD read test,\n"
-           "          w SD write test (creates and deletes /PICOMMC.TST)\n");
+           "          w SD write test (creates and deletes /PICOMMC.TST),\n"
+           "          u/g put/get a file (tools/sdfile.py)\n");
 }
 
 static void handle_command(int ch)
@@ -199,6 +202,12 @@ static void handle_command(int ch)
     case 'w':
         storage_write_test();
         break;
+    case 'u':
+        xfer_put();
+        break;
+    case 'g':
+        xfer_get();
+        break;
     case 'm':
         if (atommc_mount(true))
             storage_list("/");
@@ -238,6 +247,7 @@ int main(void)
     responder_init(pio1, regs_table);
 
     storage_init(pio0);
+    atommc_init();
     atommc_mount(true);
 
     uint64_t led_next = 0;
