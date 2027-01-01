@@ -5,7 +5,6 @@
 #include "pico/stdlib.h"
 
 #include "ff.h"
-#include "regs.h"
 #include "sd_card.h"
 #include "storage.h"
 
@@ -53,7 +52,12 @@ void storage_init(PIO pio)
     sd_init_hw(pio);
 }
 
-bool storage_mount(void)
+bool storage_mounted(void)
+{
+    return mounted;
+}
+
+bool storage_mount(bool verbose)
 {
     if (mounted) {
         f_unmount("");
@@ -65,20 +69,20 @@ bool storage_mount(void)
     uint32_t ms = (uint32_t)((time_us_64() - t0) / 1000);
 
     uint8_t type = sd_card_type();
-    regs_set_card_type(sd_atommc_card_type());
-
     if (!type) {
         printf("SD: no card (%s)\n", fr_name(fr));
         return false;
     }
-    uint32_t sectors = sd_sector_count();
-    printf("SD: %s, %lu MB, SPI %lu kHz\n", card_name(type),
-           (unsigned long)(sectors / 2048), (unsigned long)(sd_spi_hz() / 1000));
     if (fr != FR_OK) {
-        printf("SD: mount failed: %s\n", fr_name(fr));
+        printf("SD: %s, mount failed: %s\n", card_name(type), fr_name(fr));
         return false;
     }
     mounted = true;
+    if (!verbose)
+        return true;
+    uint32_t sectors = sd_sector_count();
+    printf("SD: %s, %lu MB, SPI %lu kHz\n", card_name(type),
+           (unsigned long)(sectors / 2048), (unsigned long)(sd_spi_hz() / 1000));
     printf("SD: %s, cluster %lu bytes, mounted in %lu ms\n",
            fs_name(fatfs.fs_type), (unsigned long)fatfs.csize * 512,
            (unsigned long)ms);

@@ -68,7 +68,7 @@ static void __not_in_flash_func(core1_main)(void)
 
 // ---- core 0 side ----------------------------------------------------------
 
-static bool verbose = true;
+static bool verbose = false;   // 's' turns the access log on
 
 // Current run of identical accesses being collapsed.
 static bool run_active;

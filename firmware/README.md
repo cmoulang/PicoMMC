@@ -3,12 +3,11 @@
 AtoMMC-compatible firmware for the PicoMMC board (Raspberry Pi Pico on an
 Acorn Atom). See `PLAN.md` for the roadmap; `pins.h` has the GPIO map.
 
-Current state: **phase 3**, bus slave + SD card. The Pico answers Atom
-reads of #B400-#B40F (PIO1 + DMA) and implements the AtoMMC2 heartbeat,
-card type, versions and config byte, so BREAK completes. The SD card is
-mounted at boot (PIO SPI + FatFs); AtoMMC file commands come in phase 5.
-The RP2040 runs at 250 MHz. The phase 1 sniffer and logic analyser still
-run.
+Current state: **phase 5**, AtoMMC2 protocol. With the AtoMMC2 ROM the
+Atom can use the SD card: `*CAT`, `*LOAD`/`*SAVE`, `*RUN`, `*CWD`,
+`*MKDIR`/`*RMDIR`, `*REN`, `*DELETE`, `*INFO`, random-access files and the
+SHIFT+BREAK menu, at 1, 2 and 4 MHz. Not yet: SDDOS disk images. The
+RP2040 runs at 250 MHz; the phase 1 sniffer and logic analyser still run.
 
 ## Hardware setup
 - Debug probe SWD to the Pico's 3-pin debug header (SWCLK, GND, SWDIO).
@@ -54,7 +53,7 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `h` | help |
 | `i` | status: clock, sniffer, register model, responder, analyser |
 | `c` | clear counters |
-| `s` | sniffer logging on/off |
+| `s` | sniffer logging on/off (off at boot) |
 | `t` | arm the logic analyser: triggers on the next /B400 low |
 | `T` | auto mode: one capture per burst of accesses |
 | `q` | cancel capture / auto mode |
@@ -62,6 +61,7 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `x` | dump the last capture (run-length encoded) |
 | `d` | margin test: responder reads 16 ns later (up to +64 ns) |
 | `D` | responder timing back to default |
+| `a` | AtoMMC command trace on/off: each slow command, its status and time |
 | `m` | (re)mount the SD card and list the root directory |
 | `f` | SD read test: dump `/BOOTDRV.CFG` and `/MENU`, time + CRC32 the largest root file |
 | `w` | SD write test: write, verify and delete `/PICOMMC.TST` (about 1 MB) |

@@ -8,9 +8,11 @@
 
 void storage_init(PIO pio);
 
-// (Re)initialise the card and mount the filesystem; prints the result and
-// tells the register model the card type. Returns true if mounted.
-bool storage_mount(void);
+// (Re)initialise the card and mount the filesystem. Failures are always
+// printed; card and filesystem details only if verbose. Returns true if
+// mounted. Once the Atom may have files open, use atommc_mount() instead.
+bool storage_mount(bool verbose);
+bool storage_mounted(void);
 
 // Print a directory listing ("/" for the root).
 void storage_list(const char *path);

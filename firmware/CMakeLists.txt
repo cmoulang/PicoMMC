@@ -33,7 +33,7 @@ add_executable(picommc
     main.c
     sniffer.c
     la.c
-    regs.c
+    regs.c atommc.c
     responder.c
     sd_card.c
     diskio.c

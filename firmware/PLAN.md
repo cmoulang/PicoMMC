@@ -218,12 +218,42 @@ Original plan:
 - GP26 high pulls /IRQ low. Add only if the AtoMMC protocol or your own
   features need it. Default it low at boot.
 
-### 5. AtoMMC protocol
-- Port the AtoMMC2 command handler: command, status and data registers,
-  file open/read/write/close, directory listing, config byte.
-- Core 0 runs a command when the Atom writes the command register, and sets
-  the status when it's done.
-- Test with the standard AtoMMC ROM: `*CAT`, `*LOAD`, `*SAVE`, `*RUN`.
+### 4. IRQ - skipped for now
+Not needed by the #E000 ROM build; revisit only for "IRQ on reset" (#A000
+build) or our own features.
+
+### 5. AtoMMC protocol - **done** (2027-01-01), except SDDOS images
+PicoMMC's own implementation. hoglet67/AtoMMC2Firmware (v2.13, CC BY-NC-SA)
+and the older AtomFpga copy (v2.10, Apache 2.0) were used as a reference
+for behaviour only; no code is taken from them.
+
+Split by deadline:
+- Core 1 (`regs.c`), per access: the 256-byte data buffer (each #B402 read
+  loads the next byte: the ROM's `read_block` reads every 41 CPU cycles,
+  10 us at 4 MHz; each #B403 write appends), INIT_READ/INIT_WRITE, and the
+  fast_cmd commands (heartbeat, versions, config byte, port B).
+- Everything else is slow_cmd: core 1 sets 80 (busy) and hands it to core 0
+  (`atommc.c`, FatFs), which posts the status. A sequence number drops a
+  late status if the Atom has sent another command since (e.g. a reset).
+- File numbers: file commands carry one in bits 6-5, data commands in bits
+  3-2; file 0 is the fixed *LOAD/*SAVE file, opens of 1-3 take the first
+  free slot (random-access files).
+- `*CAT` shows 8.3 names (as the PIC, which has no long names); wildcard
+  matching ignores case. *RMDIR refuses files (the reference deletes them).
+- CMD_GET_CARD_TYPE (every BREAK, *HELP) flushes/closes open files and
+  remounts the card (~25 ms), keeping the current directory.
+- F/W version reports 2.D (the protocol level). `*CFG` is RAM only.
+- Not implemented: SDDOS image commands 0x40-0x47, EXEC_PACKET (EEPROM),
+  GETCWD (not in the reference either): they return "NOT ENABLED".
+
+Results on the Atom (AtoMMC2 V3.02E), 15 GB SDHC card:
+- 1 MHz: `*HELP` (F/W 2.D, card SDHC), `*CAT` (~440 entries), `*CAT MNU`
+  (correct NO PATH), SHIFT+BREAK runs the card's menu (MENU, SPLASH1,
+  CWD MNUB, MENU1, MENU2, SORT0). 256-byte block: ~12 ms, almost all the
+  Atom's reads; the Pico's part is 0.01-0.7 ms.
+- 4 MHz: menu, `*CWD /`, `*CAT`, BASIC `SAVE`/`LOAD`/`LIST`/`RUN`,
+  `*INFO`, `*REN`, `*DELETE`, `*MKDIR`, `*RMDIR` all correct.
+- ~40 BREAKs, some 0.2 s apart: every one re-mounted and reported SDHC.
 
 ### 6. Hardening
 - Card removed or swapped while running, a reset mid-command, a watchdog,
