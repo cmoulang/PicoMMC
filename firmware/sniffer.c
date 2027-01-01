@@ -1,8 +1,9 @@
-// sniffer.c - phase 1 bus sniffer.
+// sniffer.c - bus sniffer, and the path by which core 1 sees every access.
 //
 // PIO (bus_sniff.pio) pushes one word per bus cycle with /B400 low. Core 1
-// drains the FIFO, drops the spurious follow-on records, and queues the rest
-// in a ring buffer. Core 0 prints them:
+// drains the FIFO, drops the spurious follow-on records, passes each access
+// to the register model (regs.c), and queues it in a ring buffer. Core 0
+// prints them:
 //   - repeated identical accesses are collapsed into one line with a count;
 //   - at most BURST_LINES lines are printed per burst, so the AtoMMC ROM's
 //     ~14,000 accesses/s polling can't flood the 115200 baud UART;
@@ -20,6 +21,7 @@
 #include "bus_sniff.pio.h"
 #include "bus_sample.h"
 #include "sniffer.h"
+#include "regs.h"
 
 #define RING_SIZE       8192            // records; power of two
 #define RING_MASK       (RING_SIZE - 1)
@@ -48,6 +50,11 @@ static void __not_in_flash_func(core1_main)(void)
             stat_ignored++;
             continue;
         }
+
+        // Register semantics first: a command's result must be ready
+        // before the ROM reads it back.
+        regs_on_access(s_addr(s), s & S_RNW, s_data(s));
+
         uint32_t head = ring_head;
         if (head - ring_tail >= RING_SIZE) {
             stat_dropped++;

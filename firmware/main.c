@@ -1,6 +1,10 @@
-// PicoMMC firmware - phase 1: bus sniffer and logic analyser.
+// PicoMMC firmware - phase 2: bus slave.
 //
-// Never drives the Atom bus; safe to run on the Atom. See PLAN.md.
+// Answers Atom reads of #B400-#B40F (responder.c, PIO1 + DMA) from a table
+// that core 1 maintains from every access (sniffer.c -> regs.c). Implements
+// the AtoMMC2 heartbeat, card type, versions and config byte, so BREAK
+// completes, plus a loopback register at #B407. The phase 1 sniffer and
+// logic analyser still run on PIO0. See PLAN.md.
 //
 // UART commands (115200 baud on GP0/GP1):
 //   h  help           i  status           c  clear counters
@@ -10,6 +14,8 @@
 //      for AUTO_QUIET_US (one capture per burst); 'x' dumps the last one
 //   q  cancel armed capture / auto mode
 //   r  next sample rate   x  dump last capture (for tools/la2vcd.py)
+//   d  margin test: responder /B400 check 4 cycles (16 ns) later
+//   D  responder timing back to default
 
 #include <stdio.h>
 
@@ -22,6 +28,8 @@
 #include "pins.h"
 #include "sniffer.h"
 #include "la.h"
+#include "regs.h"
+#include "responder.h"
 
 #define SYS_CLOCK_KHZ       250000  // 4 MHz Atom bus needs the headroom
 #define AUTO_QUIET_US       200000  // LA auto mode: bus idle time before re-arm
@@ -69,6 +77,7 @@ static void poll_reset(void)
         if (!gpio_get(PIN_NRST)) {
             in_reset = true;
             high_since = 0;
+            regs_reset();
             sniffer_note_reset();
         }
     }
@@ -116,7 +125,8 @@ static void print_help(void)
 {
     printf("commands: h help, i status, c clear, s sniffer log on/off,\n"
            "          t arm LA (next /B400), T auto (one capture per burst),\n"
-           "          q cancel, r LA rate, x dump LA\n");
+           "          q cancel, r LA rate, x dump LA,\n"
+           "          d responder delay +16 ns, D default delay\n");
 }
 
 static void handle_command(int ch)
@@ -129,6 +139,9 @@ static void handle_command(int ch)
         printf("sys clock %lu MHz\n",
                (unsigned long)(clock_get_hz(clk_sys) / 1000000));
         sniffer_print_status();
+        regs_print_status();
+        printf("responder: /B400 checked %u ns after phi2 falls (set x %u)\n",
+               responder_delay_ns(), responder_delay());
         la_print_rate();
         break;
     case 'c':
@@ -159,6 +172,13 @@ static void handle_command(int ch)
     case 'x':
         la_dump();
         break;
+    case 'd':
+    case 'D':
+        responder_set_delay(ch == 'd' ? responder_delay() + 4
+                                      : RESPONDER_DELAY_DEFAULT);
+        printf("responder: /B400 checked %u ns after phi2 falls\n",
+               responder_delay_ns());
+        break;
     default:
         break;
     }
@@ -176,13 +196,14 @@ int main(void)
     gpio_set_irq_enabled_with_callback(PIN_NRST, GPIO_IRQ_EDGE_FALL, true,
                                        gpio_callback);
 
-    printf("\nPicoMMC phase 1: bus sniffer + logic analyser, %lu MHz\n",
+    printf("\nPicoMMC phase 2: bus slave, %lu MHz\n",
            (unsigned long)(clock_get_hz(clk_sys) / 1000000));
-    printf("Bus is input-only; /IRQ released.\n");
     print_help();
 
-    sniffer_init(pio0);
+    regs_init();
+    sniffer_init(pio0);     // starts core 1, which runs the register model
     la_init(pio0);
+    responder_init(pio1, regs_table);
 
     uint64_t led_next = 0;
     bool led = false;

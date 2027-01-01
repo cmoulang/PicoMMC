@@ -1,0 +1,54 @@
+; bus_respond: answers Atom reads of #B400-#B40F from a 16-entry table.
+;
+; in_base = GP2 (0-3 A0-A3, 4 PHI2, 5 RNW, ... 15 /B400), out_base = GP8
+; (D0-D7, 8 pins), jmp_pin = /B400. y holds the table address >> 6 (the
+; table is 16 x 32-bit words, 64-byte aligned); it is loaded at init.
+;
+; Timing (phase 1 measurements, relative to phi2 falling):
+;   +32-40 ns  address and RNW valid
+;   +48-56 ns  /B400 rises if the previous cycle was ours and this isn't
+;   +64 ns     /B400 falls if this cycle is ours
+; So /B400 is checked a fixed delay after phi2 falls (default 72 ns), when
+; it reliably belongs to the new cycle and RNW and A0-A3 are valid. This
+; works the same at 1, 2 and 4 MHz and also catches back-to-back cycles,
+; where /B400 never goes high.
+;
+; On a read it pushes the table entry's address; two chained DMA channels
+; fetch the entry into the TX FIFO. It drives D0-D7 until phi2 falls (the
+; CPU latches then) and releases them at once, before RNW can change for
+; the next cycle. U2 only connects D0-D7 to the Atom while /B400 is low and
+; RNW is high, so the Pico never drives against the Atom.
+;
+; The delay is the `set x` at delay_set. responder.c rewrites it at run
+; time for the margin test; it is never made shorter than the default.
+; Estimated default timing at 250 MHz: /B400 check at +72 ns, D0-D7 driven
+; on the Atom bus at ~+181 ns; phi2 falls at +256 ns at 4 MHz.
+
+.program bus_respond
+.wrap_target
+cycle:
+    wait 1 pin 4            ; phi2 high
+    wait 0 pin 4            ; phi2 fell: a new cycle starts
+public delay_set:
+    set x, 15               ; 15 -> /B400 checked 18 cycles (72 ns) later
+delay:
+    jmp x-- delay
+    jmp pin cycle           ; /B400 high: not our cycle
+    mov osr, pins           ; A0-A3, PHI2, RNW in bits 0-5
+    out null, 5
+    out x, 1                ; x = RNW
+    jmp !x cycle            ; write: core 1 handles it via the sniffer
+    mov isr, y              ; table address >> 6
+    in pins, 4              ; + A0-A3
+    in null, 2              ; x 4 bytes per entry
+    push                    ; DMA: entry -> TX FIFO
+    pull
+    out pins, 8             ; D0-D7 value (pins still inputs)
+    mov osr, ~null
+    out pindirs, 8          ; drive D0-D7
+    wait 1 pin 4
+    wait 0 pin 4            ; phi2 fell: CPU has latched the data
+    mov osr, null
+    out pindirs, 8          ; release D0-D7
+    jmp delay_set           ; already at the start of the next cycle
+.wrap

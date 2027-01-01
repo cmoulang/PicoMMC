@@ -17,24 +17,26 @@ at any time while running. So:
 - The Pico can't see the #BFFE write (it only gets A0-A3 and /B400), but it
   can measure the phi2 period directly if it ever needs to know the speed.
 
-YARRB2 #BFFE register:
+YARRB2 #BFFE speed bits (from the YARRB2 user manual, confirmed by
+measuring phi2 on 2027-01-01):
 
-| Bit | Value | Function | 0 | 1 |
-|---|---|---|---|---|
-| 0 | 1 | Clock select | 1 MHz | 2 MHz |
-| 1 | 2 | Turbo | off | on (4 MHz) |
-| 2 | 4 | ROM bank at #Exxx | MMC | DOS or Econet |
-| 3 | 8 | RAM at #0A00-#0AFF | enabled | disabled (for external FDCs) |
-| 4-7 | - | unused | | |
+| Bit 5 | Bit 6 | CPU clock |
+|---|---|---|
+| 1 | x | 4 MHz (bit 6 ignored) |
+| 0 | 1 | 2 MHz |
+| 0 | 0 | 1 MHz |
 
-Test commands (keep bits 2 and 3 clear so the AtoMMC ROM stays selected
-and #0A00 RAM stays enabled):
+The other bits hold other YARRB2 settings; on this Atom #BFFE currently
+reads `6`, so keep those bits when switching speed:
 
-| Speed | Command |
-|---|---|
-| 1 MHz | `?#BFFE=0` |
-| 2 MHz | `?#BFFE=1` |
-| 4 MHz | `?#BFFE=2` |
+| Speed | Command | Measured phi2 |
+|---|---|---|
+| 1 MHz | `?#BFFE=#6` | 1.00 MHz |
+| 2 MHz | `?#BFFE=#46` | 1.98 MHz |
+| 4 MHz | `?#BFFE=#26` | 3.90 MHz |
+
+(An earlier, wrong register table used bits 0-1 for speed. The phase 1
+timing captures are still valid: each one measured phi2 directly.)
 
 ## The hard part: read timing
 On an Atom read of #B40x, the Pico has to see /B400 and RNW go active, decode
@@ -87,7 +89,7 @@ Architecture:
 Measured with the Pico's own logic analyser (8 ns resolution) on writes to
 #B400:
 
-| | 1 MHz (`?#BFFE=0`) | 2 MHz (`=1`) | 4 MHz (`=2`) |
+| | 1 MHz | 2 MHz | 4 MHz |
 |---|---|---|---|
 | phi2 measured | 1.00 MHz, high 504 ns | 1.98 MHz, high 253 ns | 3.95 MHz, high 129 ns |
 | phi2 fall -> /B400 fall | 64 ns | 64 ns | 64 ns |
@@ -110,7 +112,6 @@ Measured with the Pico's own logic analyser (8 ns resolution) on writes to
 - Reads of #B400 are seen by the sniffer at all three speeds. (No read
   capture: the analyser triggers on any access; a read-only trigger would
   need a trigger state machine driving a spare pin such as GP28.)
-- `?#BFFE=2` gives 4 MHz (turbo alone).
 - /RST: one clean debounced reset per BREAK (2 ms low, 20 ms high).
 
 ## Phases
@@ -138,14 +139,35 @@ Measured with the Pico's own logic analyser (8 ns resolution) on writes to
   cycle each signal becomes valid. The Pico drives nothing yet, so a
   mistake can't cause bus contention.
 - Check with `?#B400=n` writes and `?#B400` reads from Atom BASIC.
-- **Capture at 1, 2 and 4 MHz** (switch with `?#BFFE=0`, `1` or `2`
+- **Capture at 1, 2 and 4 MHz** (switch with `?#BFFE=#6`, `#46` or `#26`
   between captures, no reset needed). Check the speed with the phi2
   frequency the capture measures. Measure, at each speed: /B400 low time,
   when address and RNW are valid relative to /B400, when write data is
   valid and for how long, relative to phi2 (the `1MHZ` line).
   This sets the real read budget and the write sample point.
 
-### 2. Bus slave
+### 2. Bus slave - **done** (2027-01-01)
+
+Built as: PIO1 responder (`bus_respond.pio`, `responder.c`) checks /B400
+72 ns after each phi2 fall, fetches the value from a 16-entry table via two
+chained DMA channels (no CPU), drives D0-D7 and releases them when phi2
+falls. Core 1 runs the register model (`regs.c`) on every access, fed by
+the phase 1 sniffer. Implemented: heartbeat, card type (0 = N/A), firmware
+version 0.1, bootloader version, config byte get/set (RAM only), loopback
+register #B407, report register #B406.
+
+Results on the Atom:
+- BREAK completes at once; `*HELP` and `*CFG` / `*CFG 5A` work.
+- Loopback of all 256 values at #B407: 0 errors at 1, 2 and 4 MHz.
+- **4 MHz margin: 32-48 ns.** With the drive delayed by +32 ns: 0 errors;
+  +48 ns: 1-4 errors per 256 reads; +64 ns: nearly all wrong. Meets the
+  30 ns target, only just. If more is needed: react to the /B400 falling
+  edge directly for isolated accesses (up to 8 ns), bypass the input
+  synchronisers on the bus pins (8 ns), or raise the sys clock (~300 MHz).
+- Unimplemented commands seen so far (answered `48`, complete + no data):
+  `21` INIT_WRITE, `11` FILE_OPEN_READ, `00` DIR_OPEN - phase 5.
+
+Original plan:
 - PIO latches writes with the last sample before phi2 falls and, for
   reads, drives the data lines then releases
   them as soon as /B400 goes high.
@@ -187,8 +209,16 @@ Measured with the Pico's own logic analyser (8 ns resolution) on writes to
 - Document the build and flashing steps in the README.
 
 ## Target
-- Atom ROM: **AtoMMC2 V3.02E**. Take the register layout and command set
-  from the matching AtoMMC2 firmware source.
+- Atom ROM: **AtoMMC2 V3.02E**, the #E000 build. Source: hoglet67/AtoMMC2
+  on GitHub (the 6502 ROM; `atmmc2def.asm` has the registers and commands).
+- It is the **PIC build**: no STATUS_REG (#B404) handshake. `fast_cmd`
+  writes CMD_REG, waits ~100 CPU cycles (25 us at 4 MHz), reads CMD_REG.
+  `slow_cmd` polls CMD_REG until bit 7 (busy) clears. Data-register reads
+  come back to back (~10 CPU cycles apart), so read side effects must be
+  done within ~2.5 us at 4 MHz.
+- Reset sequence: heartbeat `FE` until it reads `AA` then `55`; card type
+  `80` (slow); config byte `F0`. The firmware must answer these or the ROM
+  polls forever after BREAK.
 
 ## Phase 0 findings (on the Atom, 2027-01-01)
 - 1MHZ, A0-A3, RNW, /B400 and /RST all reach the Pico correctly.

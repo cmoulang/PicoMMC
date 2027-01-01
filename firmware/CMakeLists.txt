@@ -33,10 +33,13 @@ add_executable(picommc
     main.c
     sniffer.c
     la.c
+    regs.c
+    responder.c
     )
 
 pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/bus_sniff.pio)
 pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/la_capture.pio)
+pico_generate_pio_header(picommc ${CMAKE_CURRENT_LIST_DIR}/bus_respond.pio)
 
 target_include_directories(picommc PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 

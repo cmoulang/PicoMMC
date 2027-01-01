@@ -49,3 +49,10 @@ the line after its `(pad ...)` line.
   extension's, in `~/.pico-sdk`). Build must stay warning-free (`-Wall -Wextra`).
 - stdio is UART only, never USB. The binary is `copy_to_ram`.
 - No logic analyser: timing is checked with the Pico itself (PLAN.md).
+- The Atom ROM is AtoMMC2 V3.02E, **PIC build** (timed delays, no
+  STATUS_REG handshake). Register/command definitions: hoglet67/AtoMMC2
+  `atmmc2def.asm`. Reads are served by PIO1 + DMA from `regs_table`;
+  command handling runs on core 1 (`regs.c`) and must finish before the
+  ROM reads back (~25 us at 4 MHz for fast commands).
+- 4 MHz read margin is only 32-48 ns: don't lengthen the responder's
+  read path (`bus_respond.pio`) without re-running the margin test.

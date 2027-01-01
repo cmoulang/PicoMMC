@@ -3,8 +3,10 @@
 AtoMMC-compatible firmware for the PicoMMC board (Raspberry Pi Pico on an
 Acorn Atom). See `PLAN.md` for the roadmap; `pins.h` has the GPIO map.
 
-Current state: **phase 1**, bus sniffer and logic analyser. It never
-drives the Atom bus. The RP2040 runs at 250 MHz.
+Current state: **phase 2**, bus slave. The Pico answers Atom reads of
+#B400-#B40F (PIO1 + DMA) and implements the AtoMMC2 heartbeat, card type,
+versions and config byte, so BREAK completes. No SD card yet. The RP2040
+runs at 250 MHz. The phase 1 sniffer and logic analyser still run.
 
 ## Hardware setup
 - Debug probe SWD to the Pico's 3-pin debug header (SWCLK, GND, SWDIO).
@@ -48,7 +50,7 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | Key | Action |
 |---|---|
 | `h` | help |
-| `i` | status: clock, sniffer counters, analyser rate |
+| `i` | status: clock, sniffer, register model, responder, analyser |
 | `c` | clear counters |
 | `s` | sniffer logging on/off |
 | `t` | arm the logic analyser: triggers on the next /B400 low |
@@ -56,6 +58,8 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `q` | cancel capture / auto mode |
 | `r` | analyser sample period: 8, 16, 32, 64 ns |
 | `x` | dump the last capture (run-length encoded) |
+| `d` | margin test: responder reads 16 ns later (up to +64 ns) |
+| `D` | responder timing back to default |
 
 The sniffer prints each #B40x access (`W B400 55`, `R B400 00 x123` for
 repeats), at most 40 lines per burst, then a per-register summary when the
@@ -68,8 +72,11 @@ and the timing of the triggering access against phi2.
   into a VCD file for PulseView or GTKWave.
 
 ## Atom-side tests
-- Set the CPU speed with the YARRB2: `?#BFFE=0` (1 MHz), `1` (2 MHz),
-  `2` (4 MHz).
-- `?#B400=#55` writes, `P.?#B400` reads.
-- BREAK makes the AtoMMC2 ROM poll #B400 forever (write #FE, read status)
-  until the interface answers; use CTRL+BREAK to skip it.
+- Set the CPU speed with the YARRB2: `?#BFFE=#6` (1 MHz), `#46` (2 MHz),
+  `#26` (4 MHz). Bits 5/6 select the speed; the others are other YARRB2
+  settings (currently `6` on this Atom).
+- `*HELP`, `*CFG`, `*CFG NN` exercise the register interface.
+- `#B407` is a loopback register (`?#B407=N`, `P.?#B407`); `#B406` takes a
+  test program's result (shown by `i`). Both are PicoMMC-only.
+- BREAK runs the AtoMMC2 heartbeat probe; without working firmware it
+  polls forever, and CTRL+BREAK skips it.
