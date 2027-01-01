@@ -73,6 +73,16 @@
 #define ERROR_ALREADY_MOUNT 0x0A    // SDDOS: image is in another drive
 #define IMG_NONE            0xFF    // SDDOS drive attribute: nothing mounted
 
+// STATUS_REG (#B404), in the AVR/CPLD board's layout. The PIC build of
+// the ROM never reads it, but programs do: some pick PIC or AVR handling
+// by whether it reads 0 (a PIC returns its output latch, in practice never
+// 0). "Data ready" is always set, as core 1 always has the next byte ready
+// in time; "busy" is set while a slow command runs on core 0.
+#define MMC_MCU_BUSY        0x01
+#define MMC_MCU_READ        0x02    // Atom write not yet taken (never set)
+#define MMC_MCU_WROTE       0x04    // data ready for the Atom (always set)
+#define STATUS_REG_IDLE     MMC_MCU_WROTE
+
 // AtoMMC2 PIC firmware 2.13 is the protocol level implemented (it added
 // MKDIR, RMDIR and RENAME); *HELP shows this.
 #define FW_VERSION          0x2D

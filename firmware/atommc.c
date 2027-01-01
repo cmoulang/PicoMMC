@@ -380,8 +380,29 @@ void atommc_poll(void)
     uint8_t img_drive;
     uint32_t img_sector;
     regs_img_param(&img_drive, &img_sector);  // before the ROM sends the next
+    // Names for the trace, copied while the buffer is still ours: once the
+    // status is posted the ROM may already be sending the next name.
+    char in_name[40] = "", out_name[40] = "";
+    bool has_name = false;
+    switch (job.cmd) {
+    case CMD_DIR_OPEN: case CMD_DIR_CWD: case CMD_DIR_MKDIR:
+    case CMD_DIR_RMDIR: case CMD_RENAME: case CMD_FILE_OPEN_READ:
+    case CMD_FILE_OPEN_WRITE: case CMD_FILE_OPEN_RAF: case CMD_FILE_DELETE:
+        if (trace)
+            buf_name(in_name, sizeof in_name, 0);
+        has_name = true;
+        break;
+    case CMD_FILE_OPEN_IMG:
+        if (trace)
+            buf_name(in_name, sizeof in_name, 1);
+        break;
+    default:
+        break;
+    }
     uint64_t t0 = trace ? time_us_64() : 0;
     uint8_t status = run_job(&job, &what);
+    if (trace && job.cmd == CMD_DIR_READ)
+        buf_name(out_name, sizeof out_name, 0);
     regs_job_done(&job, status);
 
     stat_jobs++;
@@ -391,28 +412,18 @@ void atommc_poll(void)
         stat_errors++;
 
     if (trace) {
-        char name[40];
         printf("atommc: %02X %-11s file %u latch %02X -> %02X (%llu us)",
                job.cmd, what, job.file, job.latch, status,
                (unsigned long long)(time_us_64() - t0));
-        switch (job.cmd) {
-        case CMD_DIR_OPEN: case CMD_DIR_CWD: case CMD_DIR_MKDIR:
-        case CMD_DIR_RMDIR: case CMD_RENAME: case CMD_FILE_OPEN_READ:
-        case CMD_FILE_OPEN_WRITE: case CMD_FILE_OPEN_RAF: case CMD_FILE_DELETE:
-        case CMD_DIR_READ:
-            printf(" \"%s\"", buf_name(name, sizeof name, 0));
-            break;
-        case CMD_FILE_OPEN_IMG:
-            printf(" drive %u \"%s\"", regs_buf[0] & 3,
-                   buf_name(name, sizeof name, 1));
-            break;
-        case CMD_READ_IMG_SEC: case CMD_WRITE_IMG_SEC:
+        if (has_name)
+            printf(" \"%s\"", in_name);
+        else if (job.cmd == CMD_DIR_READ && status == STATUS_OK)
+            printf(" \"%s\"", out_name);
+        else if (job.cmd == CMD_FILE_OPEN_IMG)
+            printf(" \"%s\"", in_name);
+        else if (job.cmd == CMD_READ_IMG_SEC || job.cmd == CMD_WRITE_IMG_SEC)
             printf(" drive %u sector %lu", img_drive,
                    (unsigned long)img_sector);
-            break;
-        default:
-            break;
-        }
         printf("\n");
     }
 }

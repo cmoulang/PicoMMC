@@ -322,6 +322,21 @@ not paused (multicore lockout would stop it answering the bus), only core
   (61-63) as errors; only 41-5F are.
 - Build and flashing steps are in the README.
 
+### After phase 6: STATUS_REG (#B404) (2027-01-01)
+The Bad Apple demo (`SID/BADAPPL`, machine code, works on a real PIC
+AtoMMC) exited to the prompt after its first 256-byte read. Its player
+picks PIC or AVR handling by reading #B404 once: 0 means AVR. A PIC returns
+its output latch there (in practice never 0); PicoMMC returned 0, so the
+player took the AVR handshake path, read the command register while it
+still said busy (80) and gave up. #B404 now follows the AVR/CPLD layout:
+data ready (04) always set, busy (01) while a slow command runs. It is
+never 0, so such programs take the PIC path as on a real board, and
+AVR-style code gets correct busy bits. Tested at 1 MHz: the demo plays,
+1,118 block reads from MOVIE0 in 18.8 s, all OK.
+
+The AtoMMC trace also copies command names before posting the status
+(the ROM can already be writing the next name).
+
 ## Target
 - Atom ROM: **AtoMMC2 V3.02E**, the #E000 build. Source: hoglet67/AtoMMC2
   on GitHub (the 6502 ROM; `atmmc2def.asm` has the registers and commands).

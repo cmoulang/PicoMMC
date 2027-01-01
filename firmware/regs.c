@@ -9,6 +9,7 @@
 //     each read loads the next buffer byte into the table.
 //   - INIT_READ/INIT_WRITE are followed only by a short delay, so they are
 //     handled here too.
+//   - STATUS_REG (#B404) shows "busy" while a slow command runs (regs.h).
 //   - The SDDOS ROM reads a sector with a 15-cycle loop (a #B402 read every
 //     3.75 us at 4 MHz), and sends LOAD_PARAM and GET_IMG_STATUS as fast
 //     commands.
@@ -54,11 +55,13 @@ static volatile uint32_t stat_writes;
 static inline void set_result(uint8_t value)
 {
     regs_table[REG_CMD] = value;
+    regs_table[REG_STATUS] = STATUS_REG_IDLE;
 }
 
 static void __not_in_flash_func(queue_job)(uint8_t cmd, uint8_t file)
 {
-    set_result(STATUS_BUSY);
+    regs_table[REG_CMD] = STATUS_BUSY;
+    regs_table[REG_STATUS] = STATUS_REG_IDLE | MMC_MCU_BUSY;
     job_cmd = cmd;
     job_file = file;
     job_latch = latch;
@@ -231,6 +234,7 @@ void regs_reset(void)
 {
     heartbeat_55 = false;
     regs_table[REG_CMD] = 0;
+    regs_table[REG_STATUS] = STATUS_REG_IDLE;
 }
 
 void regs_init(void)
