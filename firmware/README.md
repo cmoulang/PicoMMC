@@ -84,7 +84,7 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `d` | margin test: responder reads 16 ns later (up to +64 ns) |
 | `D` | responder timing back to default |
 | `a` | AtoMMC command trace on/off: each slow command, its status and time |
-| `u` / `g` / `l` | put / get a file, list a directory (used by `tools/sdfile.py`) |
+| `u` / `g` / `l` / `e` | put / get / list / delete (used by `tools/sdfile.py`) |
 | `W` / `V` | watchdog test: hang core 0 / core 1; the Pico restarts in ~3 s |
 | `m` | (re)mount the SD card and list the root directory |
 | `f` | SD read test: dump `/BOOTDRV.CFG` and `/MENU`, time + CRC32 the largest root file |
@@ -98,6 +98,7 @@ the port):
     python3 tools/sdfile.py /dev/ttyACM0 get /BOOTDRV.CFG bootdrv.cfg
     python3 tools/sdfile.py /dev/ttyACM0 ls /SID     # directory listing
     python3 tools/sdfile.py /dev/ttyACM0 ls -a        # root, hidden files too
+    python3 tools/sdfile.py /dev/ttyACM0 rm /OLD /OLD2  # delete, no undo
     python3 tools/atmbasic.py prog.txt PROG      # BASIC listing -> Atom file
 
 `*CFG` settings are saved in a littlefs filesystem in the top 64 KB of

@@ -143,7 +143,7 @@ static void print_help(void)
            "          d responder delay +16 ns, D default delay,\n"
            "          m mount SD and list root, f SD read test,\n"
            "          w SD write test (creates and deletes /PICOMMC.TST),\n"
-           "          u/g/l put/get a file, list a directory (tools/sdfile.py),\n"
+           "          u/g/l/e put/get/list/delete (tools/sdfile.py),\n"
            "          W/V watchdog test: hang core 0/core 1\n");
 }
 
@@ -217,6 +217,9 @@ static void handle_command(int ch)
         break;
     case 'l':
         xfer_list();
+        break;
+    case 'e':
+        xfer_delete();
         break;
     case 'm':
         if (atommc_mount(true))

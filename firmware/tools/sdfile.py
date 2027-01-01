@@ -4,9 +4,11 @@
     python3 tools/sdfile.py /dev/ttyACM0 put LOCALFILE /CARD/PATH
     python3 tools/sdfile.py /dev/ttyACM0 get /CARD/PATH LOCALFILE
     python3 tools/sdfile.py /dev/ttyACM0 ls [-a] [/CARD/DIR]
+    python3 tools/sdfile.py /dev/ttyACM0 rm /CARD/PATH [/CARD/PATH ...]
 
 ls lists a directory (default the root), directories first, then files,
 each group sorted by name; -a also shows hidden and system entries.
+rm deletes files or empty directories, with no undo and no prompt.
 
 Nothing else may be reading the port at the same time (stop serlog.py
 first). Uses only the standard library. A put replaces any existing file;
@@ -172,8 +174,24 @@ def ls(port, remote, show_all):
     print(summary)
 
 
+def rm(port, remote):
+    port.drain()
+    port.write(b"e")
+    time.sleep(0.05)
+    port.write(f"{remote}\n".encode())
+    answer = port.reply(("OK", "ERR"))
+    if answer != "OK":
+        sys.exit(f"rm {remote} failed: {explain(answer)}")
+    print(f"deleted {remote}")
+
+
 def main():
     args = sys.argv[1:]
+    if len(args) >= 3 and args[1] == "rm":
+        port = Port(args[0])
+        for remote in args[2:]:
+            rm(port, remote)
+        return
     if len(args) >= 2 and args[1] == "ls":
         show_all = "-a" in args[2:]
         rest = [a for a in args[2:] if a != "-a"]

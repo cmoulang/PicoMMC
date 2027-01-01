@@ -7,5 +7,6 @@
 void xfer_put(void);    // console 'u'
 void xfer_get(void);    // console 'g'
 void xfer_list(void);   // console 'l': directory listing
+void xfer_delete(void); // console 'e': delete a file or empty directory
 
 #endif // PICOMMC_XFER_H

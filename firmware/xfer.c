@@ -15,6 +15,11 @@
 // in hex, 10 = directory), then "END <files> <dirs>". Hidden and system
 // entries are included; the PC decides what to show.
 //
+// Delete ('e'): the PC sends "<path>\n"; the Pico answers "OK" or
+// "ERR <what> <code>". An empty directory can be deleted too. SDDOS images
+// are closed first (they reopen when next used), so a mounted image is
+// never deleted while open.
+//
 // Slow AtoMMC commands keep running (atommc_poll) while waiting for input.
 
 #include <stdio.h>
@@ -26,6 +31,7 @@
 #include "atommc.h"
 #include "ff.h"
 #include "health.h"
+#include "sddos.h"
 #include "xfer.h"
 
 #define LINE_MAX        300
@@ -188,6 +194,21 @@ void xfer_list(void)
         printf("ERR read %d\n", fr);
     else
         printf("END %u %u\n", files, dirs);
+}
+
+void xfer_delete(void)
+{
+    char path[LINE_MAX];
+    if (!read_line(path, sizeof path) || !path[0]) {
+        printf("ERR no path\n");
+        return;
+    }
+    sddos_close_all();
+    FRESULT fr = f_unlink(path);
+    if (fr != FR_OK)
+        printf("ERR delete %d\n", fr);
+    else
+        printf("OK\n");
 }
 
 void xfer_get(void)
