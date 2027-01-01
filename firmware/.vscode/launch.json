@@ -22,7 +22,7 @@
             // Also works fine for flash binaries
             "overrideLaunchCommands": [
                 "monitor reset init",
-                "monitor mww 0x40058000 0",
+                "monitor if {[string match rp2350* [target current]]} {mww 0x400d8000 0} else {mww 0x40058000 0}",
                 "load \"${command:raspberry-pi-pico.launchTargetPath}\""
             ],
             "openOCDLaunchCommands": [
@@ -46,7 +46,7 @@
             // Also works fine for flash binaries
             "overrideLaunchCommands": [
                 "monitor reset init",
-                "monitor mww 0x40058000 0",
+                "monitor if {[string match rp2350* [target current]]} {mww 0x400d8000 0} else {mww 0x40058000 0}",
                 "load \"${command:raspberry-pi-pico.launchTargetPath}\""
             ]
         }

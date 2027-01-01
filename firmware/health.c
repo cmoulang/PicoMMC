@@ -1,6 +1,6 @@
 // health.c - watchdog and error counters.
 //
-// The RP2040 watchdog reboots the Pico if it isn't fed for WATCHDOG_MS.
+// The RP2040/RP2350 watchdog reboots the Pico if it isn't fed for WATCHDOG_MS.
 // Core 0 feeds it from its main loop (and from the SD layer, for long file
 // operations), but only while core 1 is alive: core 1 bumps
 // health_core1_beats as it waits for and handles bus accesses, so a hung

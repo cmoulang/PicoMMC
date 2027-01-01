@@ -28,7 +28,7 @@ void responder_init(PIO pio, volatile uint32_t *table)
     rs_offset = pio_add_program(pio, &bus_respond_program);
 
     // D0-D7 to this PIO, as inputs until a read. Fast edges help the 4 MHz
-    // budget; the pull-downs stay on for when nothing drives them.
+    // budget.
     for (uint pin = PIN_DATA_BASE; pin < PIN_DATA_BASE + DATA_COUNT; pin++) {
         pio_gpio_init(pio, pin);
         gpio_set_slew_rate(pin, GPIO_SLEW_RATE_FAST);

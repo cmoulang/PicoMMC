@@ -100,14 +100,12 @@ static void poll_reset(void)
 
 static void init_pins(void)
 {
-    // Atom bus: inputs only. PIO reads them without changing their function.
+    // Atom bus: inputs only, no pulls. PIO reads them without changing
+    // their function.
     for (uint pin = PIN_BUS_BASE; pin < PIN_BUS_BASE + BUS_COUNT; pin++) {
         gpio_init(pin);
         gpio_set_dir(pin, GPIO_IN);
-        if (pin >= PIN_DATA_BASE && pin < PIN_DATA_BASE + DATA_COUNT)
-            gpio_pull_down(pin);
-        else
-            gpio_disable_pulls(pin);
+        gpio_disable_pulls(pin);
     }
 
     // /IRQ released (GP26 high would pull it low).

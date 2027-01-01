@@ -47,7 +47,7 @@
                 "-f",
                 "target/${command:raspberry-pi-pico.getTarget}.cfg",
                 "-c",
-                "adapter speed 5000; init; reset halt; mww 0x40058000 0; program \"${command:raspberry-pi-pico.launchTargetPath}\" verify reset exit"
+                "adapter speed 5000; init; reset halt; if {[string match rp2350* [target current]]} {mww 0x400d8000 0} else {mww 0x40058000 0}; program \"${command:raspberry-pi-pico.launchTargetPath}\" verify reset exit"
             ],
             "problemMatcher": [],
             "windows": {

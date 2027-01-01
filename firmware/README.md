@@ -33,6 +33,17 @@ ninja -C build
 
 Output: `build/picommc.elf` (and `.uf2`, `.bin`).
 
+For a **Pico 2** (RP2350, same pinout), build in a second directory:
+
+```sh
+cmake -S . -B build-pico2 -G Ninja -DPICO_BOARD=pico2
+ninja -C build-pico2
+```
+
+Output: `build-pico2/picommc.elf`; the firmware is the same. In VS Code, pick the board with the extension's "Switch Board" command.
+The Pico 2 build is untested on the Atom: re-run the phase 2 margin test
+before relying on it at 4 MHz.
+
 ## Flash over SWD
 ```sh
 OCD=$HOME/.pico-sdk/openocd/0.12.0+dev
@@ -40,13 +51,17 @@ $OCD/openocd -s $OCD/scripts -f interface/cmsis-dap.cfg -f target/rp2040.cfg \
     -c "adapter speed 5000; init; reset halt; mww 0x40058000 0; program build/picommc.elf verify reset exit"
 ```
 
-`mww 0x40058000 0` turns the watchdog off first: OpenOCD's reset restarts
+For a Pico 2, use `target/rp2350.cfg`, `build-pico2/picommc.elf` and
+`mww 0x400d8000 0` (the RP2350's watchdog is at a different address).
+
+The `mww` turns the watchdog off first: OpenOCD's reset restarts
 only the processors, and the watchdog would otherwise keep counting while
 the flash is programmed (3 s limit). After a watchdog restart, later
 debugger resets also report one until power-off (see `health.c`).
 
-Or use the VS Code "Flash" task (it turns the watchdog off too), or the "Pico Debug (Cortex-Debug)" launch
-configuration to debug.
+Or use the VS Code "Flash" task, or the "Pico Debug (Cortex-Debug)" launch
+configuration to debug. Both turn the watchdog off first, at the right
+address for whichever chip OpenOCD finds.
 
 ## Serial console
 ```sh
