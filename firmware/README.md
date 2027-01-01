@@ -3,11 +3,12 @@
 AtoMMC-compatible firmware for the PicoMMC board (Raspberry Pi Pico on an
 Acorn Atom). See `PLAN.md` for the roadmap; `pins.h` has the GPIO map.
 
-Current state: **phase 5**, AtoMMC2 protocol. With the AtoMMC2 ROM the
+Current state: **phase 6**, hardening done. With the AtoMMC2 ROM the
 Atom can use the SD card: `*CAT`, `*LOAD`/`*SAVE`, `*RUN`, `*CWD`,
 `*MKDIR`/`*RMDIR`, `*REN`, `*DELETE`, `*INFO`, random-access files and the
 SHIFT+BREAK menu, at 1, 2 and 4 MHz. SDDOS disk images work with the SDDOS
-ROM (type `SDDOS`, then `*DIN`, `*DCAT`, ...). The
+ROM (type `SDDOS`, then `*DIN`, `*DCAT`, ...). A watchdog covers both
+cores; a pulled or swapped card is detected on the next access. The
 RP2040 runs at 250 MHz; the phase 1 sniffer and logic analyser still run.
 
 ## Hardware setup
@@ -36,10 +37,15 @@ Output: `build/picommc.elf` (and `.uf2`, `.bin`).
 ```sh
 OCD=$HOME/.pico-sdk/openocd/0.12.0+dev
 $OCD/openocd -s $OCD/scripts -f interface/cmsis-dap.cfg -f target/rp2040.cfg \
-    -c "adapter speed 5000; program build/picommc.elf verify reset exit"
+    -c "adapter speed 5000; init; reset halt; mww 0x40058000 0; program build/picommc.elf verify reset exit"
 ```
 
-Or use the VS Code "Flash" task, or the "Pico Debug (Cortex-Debug)" launch
+`mww 0x40058000 0` turns the watchdog off first: OpenOCD's reset restarts
+only the processors, and the watchdog would otherwise keep counting while
+the flash is programmed (3 s limit). After a watchdog restart, later
+debugger resets also report one until power-off (see `health.c`).
+
+Or use the VS Code "Flash" task (it doesn't turn the watchdog off), or the "Pico Debug (Cortex-Debug)" launch
 configuration to debug.
 
 ## Serial console
@@ -64,6 +70,7 @@ The probe's UART is normally `/dev/ttyACM0`; check `ls /dev/ttyACM*`.
 | `D` | responder timing back to default |
 | `a` | AtoMMC command trace on/off: each slow command, its status and time |
 | `u` / `g` | put / get a file on the card (used by `tools/sdfile.py`) |
+| `W` / `V` | watchdog test: hang core 0 / core 1; the Pico restarts in ~3 s |
 
 Files can be copied to and from the card over the debug probe's UART,
 without taking it out (stop `serlog.py` first; only one program can read

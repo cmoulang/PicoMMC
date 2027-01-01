@@ -296,10 +296,31 @@ not paused (multicore lockout would stop it answering the bus), only core
   flash at boot; `*CFG 40` restored. Saves took under 1 ms (an occasional
   one erases a sector, ~50 ms, on core 0 only).
 
-### 6. Hardening
-- Card removed or swapped while running, a reset mid-command, a watchdog,
-  and a long soak test that loads and saves many files.
-- Document the build and flashing steps in the README.
+### 6. Hardening - **done** (2027-01-01)
+- Card removed/swapped (`diskio.c`): a failed transfer is retried once,
+  then the card is marked uninitialised, so FatFs re-initialises it and
+  re-reads the filesystem on its next call (no card-detect pin; this also
+  stops the old card's FAT being written to a new one). SDDOS drives reopen
+  their image after such a remount. Tested: card pulled at the prompt,
+  `*CAT` gave DISK FAULT (41) at once, no hang; card back, the next `*CAT`
+  worked (re-init 124 ms); BREAK, `*HELP` fine.
+- Reset mid-command: BREAKs at random during the soak; each one re-mounted
+  cleanly and the soak then ran with 0 errors. A status arriving after a
+  reset is dropped (sequence number, regs.c).
+- Watchdog (`health.c`): 3 s, fed by core 0 only while core 1's heartbeat
+  moves, so a hang of either core restarts the Pico. Tested with `W`
+  (core 0) and `V` (core 1): restart after ~3.3 s, reported at boot. The
+  watchdog REASON register survives debugger (SYSRESETREQ) resets, so after
+  one watchdog restart later debugger resets report one too, until
+  power-off. The flash command turns the watchdog off first (README).
+- Soak (`SOAK`, BASIC, 4 MHz, SDDOS + AtoMMC random-access files at once):
+  per pass a 4 KB pattern through the SDDOS image and 256 bytes by
+  BPUT/BGET (512 slow commands), all checked. 58 passes in ~24 min:
+  0 data errors, 31,916 slow commands, 698,000 bus accesses, 0 dropped,
+  0 SD transfer failures.
+- Fixed on the way: the AtoMMC error counter counted file-handle opens
+  (61-63) as errors; only 41-5F are.
+- Build and flashing steps are in the README.
 
 ## Target
 - Atom ROM: **AtoMMC2 V3.02E**, the #E000 build. Source: hoglet67/AtoMMC2

@@ -24,6 +24,7 @@
 //      root file
 //   w  SD write test: write, verify and delete /PICOMMC.TST
 //   u  g  put / get a file on the card (used by tools/sdfile.py)
+//   W  V  watchdog test: hang core 0 / core 1 (the Pico restarts in 3 s)
 
 #include <stdio.h>
 
@@ -42,6 +43,7 @@
 #include "atommc.h"
 #include "settings.h"
 #include "xfer.h"
+#include "health.h"
 
 #define SYS_CLOCK_KHZ       250000  // 4 MHz Atom bus needs the headroom
 #define AUTO_QUIET_US       200000  // LA auto mode: bus idle time before re-arm
@@ -142,7 +144,8 @@ static void print_help(void)
            "          d responder delay +16 ns, D default delay,\n"
            "          m mount SD and list root, f SD read test,\n"
            "          w SD write test (creates and deletes /PICOMMC.TST),\n"
-           "          u/g put/get a file (tools/sdfile.py)\n");
+           "          u/g put/get a file (tools/sdfile.py),\n"
+           "          W/V watchdog test: hang core 0/core 1\n");
 }
 
 static void handle_command(int ch)
@@ -158,6 +161,7 @@ static void handle_command(int ch)
         regs_print_status();
         atommc_print_status();
         settings_print_status();
+        health_print_status();
         printf("responder: /B400 checked %u ns after phi2 falls (set x %u)\n",
                responder_delay_ns(), responder_delay());
         la_print_rate();
@@ -202,6 +206,10 @@ static void handle_command(int ch)
     case 'w':
         storage_write_test();
         break;
+    case 'W':
+    case 'V':
+        health_hang_test(ch == 'V');
+        break;
     case 'u':
         xfer_put();
         break;
@@ -236,9 +244,10 @@ int main(void)
     gpio_set_irq_enabled_with_callback(PIN_NRST, GPIO_IRQ_EDGE_FALL, true,
                                        gpio_callback);
 
-    printf("\nPicoMMC phase 5: AtoMMC2 protocol, %lu MHz\n",
+    printf("\nPicoMMC phase 6: AtoMMC2 protocol, %lu MHz\n",
            (unsigned long)(clock_get_hz(clk_sys) / 1000000));
     print_help();
+    health_init();
 
     regs_init();
     settings_init();        // saved *CFG, before the Atom can read it
@@ -249,6 +258,7 @@ int main(void)
     storage_init(pio0);
     atommc_init();
     atommc_mount(true);
+    health_start();         // watchdog from here on
 
     uint64_t led_next = 0;
     bool led = false;
@@ -257,6 +267,7 @@ int main(void)
         if (ch >= 0)
             handle_command(ch);
 
+        health_feed();
         atommc_poll();
         poll_reset();
         sniffer_poll();

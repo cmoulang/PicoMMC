@@ -242,6 +242,8 @@ uint8_t sd_card_init(void)
 
 uint8_t sd_card_type(void) { return card_type; }
 
+void sd_card_invalidate(void) { card_type = 0; }
+
 uint8_t sd_atommc_card_type(void)
 {
     if (!card_type)

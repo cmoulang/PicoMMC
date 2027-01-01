@@ -33,7 +33,7 @@ add_executable(picommc
     main.c
     sniffer.c
     la.c
-    regs.c atommc.c sddos.c xfer.c
+    regs.c atommc.c sddos.c xfer.c health.c
     responder.c
     sd_card.c
     diskio.c
@@ -80,6 +80,7 @@ target_link_libraries(picommc
     hardware_dma
     hardware_vreg
     hardware_flash
+    hardware_watchdog
     )
 
 # stdio on UART0 (GP0/GP1, 115200 baud) via the debug probe, never USB:

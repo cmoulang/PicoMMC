@@ -62,6 +62,9 @@ the line after its `(pad ...)` line.
   `firmware/lib/fatfs` (only `ffconf.h` changed; changes listed at its top).
   FatFs runs on core 0 only (not reentrant). Core 0 stack is 4 KB, the
   maximum (scratch bank).
+- Watchdog (`health.c`, 3 s): core 0 feeds it only while core 1's
+  heartbeat moves. Long core 0 work must call `health_feed()`. Flash with
+  the watchdog off first (README flash command).
 - Flash: the top 64 KB (offset 0x1F0000) holds a littlefs settings
   filesystem (`settings.c`, `lib/littlefs`); keep the binary below it.
   Flash writes rely on copy_to_ram: core 1 keeps running (no multicore

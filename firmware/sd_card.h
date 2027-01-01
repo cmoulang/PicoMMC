@@ -19,6 +19,10 @@ void sd_init_hw(PIO pio);
 uint8_t sd_card_init(void);
 uint8_t sd_card_type(void);
 
+// Forget the card after a failed transfer: it must be initialised again
+// (FatFs does that on its next call, and re-reads the filesystem).
+void sd_card_invalidate(void);
+
 // The card type as the AtoMMC ROM expects it: 0 none, 1 MMC, 2 SD, 4 SDHC.
 uint8_t sd_atommc_card_type(void);
 

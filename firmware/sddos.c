@@ -271,6 +271,13 @@ uint8_t sddos_sector(bool write)
     FIL *f = &drives[d].fil;
     if (fr == FR_OK)
         fr = f_lseek(f, (FSIZE_t)sector * SECTOR_SIZE);
+    if (fr == FR_INVALID_OBJECT) {
+        // FatFs remounted the card (after an error or a swap): reopen.
+        drives[d].open = false;
+        fr = ensure_open(d);
+        if (fr == FR_OK)
+            fr = f_lseek(f, (FSIZE_t)sector * SECTOR_SIZE);
+    }
     if (fr != FR_OK)
         return complete(fr);
 

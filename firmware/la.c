@@ -18,6 +18,7 @@
 #include "la_capture.pio.h"
 #include "bus_sample.h"
 #include "la.h"
+#include "health.h"
 
 #define LA_WORDS        4096                    // 16 KB ring
 #define LA_RING_BITS    14                      // log2(LA_WORDS * 4)
@@ -342,6 +343,7 @@ void la_dump(void)
             n++;
         printf("%04X %u\n", v, n);
         i += n;
+        health_feed();
     }
     printf("LA END\n");
 }

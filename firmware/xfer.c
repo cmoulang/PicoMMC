@@ -20,6 +20,7 @@
 
 #include "atommc.h"
 #include "ff.h"
+#include "health.h"
 #include "xfer.h"
 
 #define LINE_MAX        300
@@ -48,6 +49,7 @@ static bool read_line(char *buf, size_t size)
         int ch = getchar_timeout_us(100);
         if (ch < 0) {
             atommc_poll();
+            health_feed();
             continue;
         }
         if (ch == '\r')
@@ -168,6 +170,7 @@ void xfer_get(void)
         for (UINT i = 0; i < n; i++)
             printf("%02X", data[i]);
         printf("\n");
+        health_feed();
         crc = crc32_update(crc, data, n);
     }
     f_close(&f);

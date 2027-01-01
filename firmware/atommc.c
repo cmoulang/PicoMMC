@@ -385,8 +385,9 @@ void atommc_poll(void)
     regs_job_done(&job, status);
 
     stat_jobs++;
-    if (status > STATUS_COMPLETE && status != STATUS_EOF &&
-        job.cmd != CMD_GET_CARD_TYPE)
+    // 0x41-0x5F are errors; 0x60 is EOF, 0x61-0x63 file handles; a card
+    // type (0-4) and SDDOS mount attributes are below 0x40.
+    if (status > STATUS_COMPLETE && status < STATUS_EOF)
         stat_errors++;
 
     if (trace) {

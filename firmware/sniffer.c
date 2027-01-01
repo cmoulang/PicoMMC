@@ -22,6 +22,7 @@
 #include "bus_sample.h"
 #include "sniffer.h"
 #include "regs.h"
+#include "health.h"
 
 #define RING_SIZE       8192            // records; power of two
 #define RING_MASK       (RING_SIZE - 1)
@@ -42,6 +43,14 @@ static volatile uint32_t stat_ignored;  // follow-on cycles (core 1)
 static void __not_in_flash_func(core1_main)(void)
 {
     while (true) {
+        // Wait for the next access; the beats show core 0's watchdog
+        // feeder that this core is alive (health.c).
+        while (pio_sm_is_rx_fifo_empty(sn_pio, sn_sm)) {
+            health_core1_beats++;
+            if (health_hang_core1)
+                for (;;)
+                    ;               // watchdog test ('V')
+        }
         uint32_t w = pio_sm_get_blocking(sn_pio, sn_sm);
         uint16_t s = w >> 16;   // sample taken while phi2 was high
 
@@ -54,6 +63,7 @@ static void __not_in_flash_func(core1_main)(void)
         // Register semantics first: a command's result must be ready
         // before the ROM reads it back.
         regs_on_access(s_addr(s), s & S_RNW, s_data(s));
+        health_core1_beats++;   // also counts when the bus never idles
 
         uint32_t head = ring_head;
         if (head - ring_tail >= RING_SIZE) {
