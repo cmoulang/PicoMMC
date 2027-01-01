@@ -1,8 +1,8 @@
 # PicoMMC
 
 Prototype PCB that connects a Raspberry Pi Pico (RP2040) to an Acorn Atom via
-its PL8 connector, with an SD card. So far the repo holds only hardware
-(KiCad 5.1) and `pins.h`; there is no firmware yet.
+its PL8 connector, with an SD card. The repo holds the hardware (KiCad 5.1)
+and the firmware in `firmware/` (see `firmware/PLAN.md`, `firmware/README.md`).
 
 ## Files
 - `PicoMMC.sch`, `PicoMMC.kicad_pcb`: the current design and the source of
@@ -17,7 +17,7 @@ its PL8 connector, with an SD card. So far the repo holds only hardware
 - `*-bak`, `*.dsn`, `*.ses`, `*.rules`: KiCad and Freerouting byproducts.
 - `RPi_Pico.lib`, `RPi_Pico.pretty/`: local symbol and footprint libraries.
   Pico footprint pads 1-40 are the Pico's physical pins; 41-43 are SWD.
-- `pins.h`: GPIO map for firmware. Keep it in step with the PCB.
+- `firmware/pins.h`: GPIO map. Keep it in step with the PCB.
 
 When pulling nets from `PicoMMC.kicad_pcb`, each pad's `(net ...)` is on
 the line after its `(pad ...)` line.
@@ -36,4 +36,10 @@ the line after its `(pad ...)` line.
 - Power: the Atom's 5V goes straight to VBUS with no diode, so a USB cable
   plugged in while the Pico sits on the Atom connects the two 5V supplies.
   3V3 OUT powers the '245s and the SD card.
-- Free GPIOs: GP0, GP1, GP28.
+- Free GPIOs: GP0/GP1 (used for the debug probe UART), GP28.
+
+## Firmware
+- Build: see `firmware/README.md` (toolchain is the Pico VS Code
+  extension's, in `~/.pico-sdk`). Build must stay warning-free (`-Wall -Wextra`).
+- stdio is UART only, never USB. The binary is `copy_to_ram`.
+- No logic analyser: timing is checked with the Pico itself (PLAN.md).
