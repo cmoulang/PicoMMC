@@ -92,6 +92,7 @@ static void poll_reset(void)
             in_reset = true;
             high_since = 0;
             regs_reset();
+            atommc_reset();
             sniffer_note_reset();
         }
     }

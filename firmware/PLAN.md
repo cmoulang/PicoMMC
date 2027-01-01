@@ -337,6 +337,14 @@ AVR-style code gets correct busy bits. Tested: the demo plays at 1 MHz
 The AtoMMC trace also copies command names before posting the status
 (the ROM can already be writing the next name).
 
+### After phase 6: BREAK returns to the root directory (2027-01-01)
+On a real AtoMMC2, BREAK puts the current directory back to `/` (checked
+on the user's board: the Atom's reset evidently resets the PIC too; the
+ROM itself sends no CWD, only CARD_TYPE). PicoMMC kept the directory.
+Now, when /RST goes low, `atommc_reset()` (core 0) closes any open files
+and directory listing and changes to `/`; the ROM's CARD_TYPE then
+remounts there. Tested: `*CWD SID`, BREAK, `*CAT` lists the root.
+
 ## Target
 - Atom ROM: **AtoMMC2 V3.02E**, the #E000 build. Source: hoglet67/AtoMMC2
   on GitHub (the 6502 ROM; `atmmc2def.asm` has the registers and commands).

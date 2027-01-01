@@ -279,9 +279,9 @@ void atommc_init(void)
     sddos_init();
 }
 
-bool atommc_mount(bool verbose)
+// Flush and close everything the Atom had open.
+static void close_all(void)
 {
-    // Flush anything still open, keep the current directory if possible.
     for (unsigned n = 0; n < NUM_FILES; n++)
         close_file(n);
     sddos_close_all();
@@ -289,6 +289,22 @@ bool atommc_mount(bool verbose)
         f_closedir(&dir);
         dir_open = false;
     }
+}
+
+// On a real AtoMMC2 the Atom's reset also resets the PIC, so BREAK puts
+// the current directory back to the root (checked on a real board). The
+// ROM's CARD_TYPE that follows then remounts at the root.
+void atommc_reset(void)
+{
+    close_all();
+    if (storage_mounted())
+        f_chdir("/");
+}
+
+bool atommc_mount(bool verbose)
+{
+    // Flush anything still open, keep the current directory if possible.
+    close_all();
     char cwd[256] = "";
     if (storage_mounted() && f_getcwd(cwd, sizeof cwd) != FR_OK)
         cwd[0] = 0;

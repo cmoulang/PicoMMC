@@ -15,6 +15,10 @@ void atommc_poll(void);
 // files open.
 bool atommc_mount(bool verbose);
 
+// The Atom was reset (/RST, i.e. BREAK): close everything and go back to
+// the root directory, as a real AtoMMC2 does.
+void atommc_reset(void);
+
 // Print every slow command and its status on the console.
 void atommc_set_trace(bool on);
 bool atommc_trace(void);
