@@ -27,6 +27,8 @@ the line after its `(pad ...)` line.
   (~100-150 ns from /B400 valid to read data needed).
 - The PL8 `1MHZ` line (GP6) **is the 6502's phi2**, whatever the CPU speed;
   the name comes from the stock 1 MHz Atom. Writes latch at phi2 falling.
+- Speed is set by the Atom's YARRB2 board via a write to #BFFE, at any time.
+  Bus handling must be speed-independent (no per-speed configuration).
 - The Atom bus is on **GP2-GP17**, one contiguous block: A0-A3, 1MHZ, RNW,
   D0-D7, /RST, /B400. One PIO `in pins, 16` or one `gpio_get_all()` reads
   all of it.

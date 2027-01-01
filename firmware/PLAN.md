@@ -9,6 +9,33 @@ its command handler rather than rewrite it.
 **It must work with the 6502 at 1 MHz, 2 MHz and 4 MHz.** 4 MHz is the
 design case; every timing decision is checked against it.
 
+The speed is set by the Atom's **YARRB2** board: a write to **#BFFE**,
+at any time while running. So:
+- The firmware can't be told the speed and must not depend on it: bus
+  handling has to work at any of the three speeds without reconfiguring,
+  including when the speed changes in the middle of an AtoMMC command.
+- The Pico can't see the #BFFE write (it only gets A0-A3 and /B400), but it
+  can measure the phi2 period directly if it ever needs to know the speed.
+
+YARRB2 #BFFE register:
+
+| Bit | Value | Function | 0 | 1 |
+|---|---|---|---|---|
+| 0 | 1 | Clock select | 1 MHz | 2 MHz |
+| 1 | 2 | Turbo | off | on (4 MHz) |
+| 2 | 4 | ROM bank at #Exxx | MMC | DOS or Econet |
+| 3 | 8 | RAM at #0A00-#0AFF | enabled | disabled (for external FDCs) |
+| 4-7 | - | unused | | |
+
+Test commands (keep bits 2 and 3 clear so the AtoMMC ROM stays selected
+and #0A00 RAM stays enabled):
+
+| Speed | Command |
+|---|---|
+| 1 MHz | `?#BFFE=0` |
+| 2 MHz | `?#BFFE=1` |
+| 4 MHz | `?#BFFE=2` |
+
 ## The hard part: read timing
 On an Atom read of #B40x, the Pico has to see /B400 and RNW go active, decode
 A0-A3, and drive D0-D7 before phi2 falls, in time to meet the CPU's data
@@ -81,7 +108,9 @@ Architecture:
   cycle each signal becomes valid. The Pico drives nothing yet, so a
   mistake can't cause bus contention.
 - Check with `?#B400=n` writes and `?#B400` reads from Atom BASIC.
-- **Capture at 1, 2 and 4 MHz.** Measure, at each speed: /B400 low time,
+- **Capture at 1, 2 and 4 MHz** (switch with `?#BFFE=0`, `1` or `2`
+  between captures, no reset needed). Check the speed with the phi2
+  frequency the capture measures. Measure, at each speed: /B400 low time,
   when address and RNW are valid relative to /B400, when write data is
   valid and for how long, relative to phi2 (the `1MHZ` line).
   This sets the real read budget and the write sample point.
@@ -96,7 +125,8 @@ Architecture:
   - Add a configurable delay in the PIO read path before driving D0-D7.
     Increase it until loopback reads start failing; the largest delay that
     still passes is the margin. Aim for at least 30 ns to spare **at
-    4 MHz**; run the test at all three speeds.
+    4 MHz**; run the test at all three speeds, and while switching speed
+    via #BFFE during a long loopback run.
   - Timestamp /B400 falling and "data driven" inside the firmware and log
     the worst case.
   - If the margin is tight, move to the DMA lookup or always-driven data,
