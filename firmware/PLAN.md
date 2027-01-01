@@ -331,8 +331,8 @@ player took the AVR handshake path, read the command register while it
 still said busy (80) and gave up. #B404 now follows the AVR/CPLD layout:
 data ready (04) always set, busy (01) while a slow command runs. It is
 never 0, so such programs take the PIC path as on a real board, and
-AVR-style code gets correct busy bits. Tested at 1 MHz: the demo plays,
-1,118 block reads from MOVIE0 in 18.8 s, all OK.
+AVR-style code gets correct busy bits. Tested: the demo plays at 1 MHz
+(1,118 block reads from MOVIE0 in 18.8 s, all OK) and at 4 MHz.
 
 The AtoMMC trace also copies command names before posting the status
 (the ROM can already be writing the next name).
